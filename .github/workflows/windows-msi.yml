@@ -1,0 +1,51 @@
+name: Build Windows MSI
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  msi:
+    runs-on: windows-2022
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Locate WiX Toolset 3
+        shell: pwsh
+        run: |
+          $wixBin = if ($env:WIX) { Join-Path $env:WIX "bin" }
+          if ($wixBin -and (Test-Path (Join-Path $wixBin "candle.exe"))) {
+            $wixBin | Out-File -FilePath $env:GITHUB_PATH -Encoding utf8 -Append
+          } elseif (-not (Get-Command candle.exe -ErrorAction SilentlyContinue)) {
+            throw "WiX Toolset 3 is missing from this Windows runner."
+          }
+      - name: Test and build installer
+        shell: pwsh
+        run: .\packaging\build-msi.ps1
+      - name: Verify silent install and uninstall
+        shell: pwsh
+        run: |
+          $msi = (Get-ChildItem build/msi/*.msi | Select-Object -First 1).FullName
+          if (-not $msi) { throw "The MSI is missing." }
+          $install = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/i", ('"{0}"' -f $msi), "/qn", "/norestart"
+          if ($install.ExitCode -ne 0) { throw "MSI install failed with exit code $($install.ExitCode)." }
+          try {
+            $launcher = Join-Path $env:ProgramFiles "Fennarith/Fennarith.exe"
+            if (-not (Test-Path $launcher)) { throw "The installed launcher is missing." }
+          } finally {
+            $uninstall = Start-Process msiexec.exe -Wait -PassThru -ArgumentList "/x", ('"{0}"' -f $msi), "/qn", "/norestart"
+            if ($uninstall.ExitCode -ne 0) { throw "MSI uninstall failed with exit code $($uninstall.ExitCode)." }
+          }
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Fennarith-Windows-unsigned-MSI
+          path: build/msi/*.msi
+          if-no-files-found: error
