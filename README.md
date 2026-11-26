@@ -4,11 +4,11 @@ Fennarith for Windows Store newest version
 Fennarith is an offline desktop solver with worked steps, structured math tools,
 function plots and lessons. It shares a snapshot of the Kotlin math engine with
 Fennarith Algebra Solver Pro for Android.
-Engine baseline: Android commit `9092158`.
+The engine is based on Android commit `9092158`.
 
 ## Build and run
 
-With JDK 21 on PATH:
+With JDK 21 on PATH, run the following commands.
 
 ```powershell
 .\gradlew.bat test
@@ -20,7 +20,7 @@ The equivalent macOS or Linux commands are `./gradlew test` and `./gradlew run`.
 ## Build a Microsoft Store installer
 
 This project uses the Microsoft Store's Win32 MSI submission path. On a Windows
-build machine, install JDK 21 and WiX Toolset 3 and put both on PATH. Run:
+build machine, install JDK 21 and WiX Toolset 3 and put both on PATH. Then run the packaging script.
 
 ```powershell
 .\packaging\build-msi.ps1
