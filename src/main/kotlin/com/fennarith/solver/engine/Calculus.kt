@@ -69,6 +69,9 @@ private fun diffCall(n: Node.Call, v: String): Node {
         "sin" -> chain(Node.Call("cos", listOf(u)))
         "cos" -> chain(Node.Neg(Node.Call("sin", listOf(u))))
         "tan" -> chain(Node.Bin(BinOp.DIV, ONE, Node.Bin(BinOp.POW, Node.Call("cos", listOf(u)), num(2))))
+        "sec" -> chain(Node.Bin(BinOp.MUL, n, Node.Call("tan", listOf(u))))
+        "csc" -> chain(Node.Neg(Node.Bin(BinOp.MUL, n, Node.Call("cot", listOf(u)))))
+        "cot" -> chain(Node.Neg(Node.Bin(BinOp.POW, Node.Call("csc", listOf(u)), num(2))))
         "sinh" -> chain(Node.Call("cosh", listOf(u)))
         "cosh" -> chain(Node.Call("sinh", listOf(u)))
         "tanh" -> chain(Node.Bin(BinOp.DIV, ONE, Node.Bin(BinOp.POW, Node.Call("cosh", listOf(u)), num(2))))
@@ -165,6 +168,14 @@ fun explainIntegral(src: String): Work {
         if (k == 1.0) return work
         val note = "Pull the constant factor ${prettyNum(k)} outside the integral, integrate what is left, then multiply back."
         return work.copy(lines = listOf(note) + work.lines)
+    }
+    integrateNode(n)?.let { anti ->
+        return Work(
+            title = "Indefinite integral",
+            lines = listOf("Integrate ${fmt(n)} with respect to x.") + anti.notes +
+                "Check: differentiating the answer gives back the integrand at every sampled point. Add + C for the whole family.",
+            result = "∫ = ${tidyAnswer(fmt(anti.node))} + C",
+        )
     }
     return Work(
         title = "Indefinite integral",
@@ -273,7 +284,7 @@ private fun easyAntiderivative(n: Node, k: Double = 1.0): Work? {
  * Adaptive Simpson's rule. Splitting where the curve bends keeps the error
  * down near an endpoint like sqrt(x) at 0, where a fixed step converges slowly.
  */
-private fun adaptiveSimpson(
+internal fun adaptiveSimpson(
     f: (Double) -> Double,
     a: Double,
     b: Double,
@@ -391,7 +402,7 @@ private fun aitken(ys: List<Double>): List<Double> {
     return out
 }
 
-private fun limitInfinity(n: Node, dir: Int): Work {
+internal fun limitInfinity(n: Node, dir: Int): Work {
     val f = { x: Double -> evalNode(n, mapOf("x" to x), Angle.RAD) }
     val xs = listOf(1e2, 1e3, 1e4, 1e5, 1e6, 1e7).map { it * dir }
     val ys = mutableListOf<Double>()

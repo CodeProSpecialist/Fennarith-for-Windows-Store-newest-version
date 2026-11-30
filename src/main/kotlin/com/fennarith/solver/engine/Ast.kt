@@ -42,7 +42,7 @@ fun num(v: Double): Node = Node.Num(v)
 fun num(v: Int): Node = Node.Num(v.toDouble())
 
 val FUNCS = setOf(
-    "sin", "cos", "tan", "asin", "acos", "atan",
+    "sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan",
     "sinh", "cosh", "tanh",
     "ln", "log", "log2", "sqrt", "cbrt", "abs", "exp",
     "floor", "ceil", "round", "sign", "fact",

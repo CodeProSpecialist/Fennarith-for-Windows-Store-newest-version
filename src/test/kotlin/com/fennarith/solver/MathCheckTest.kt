@@ -17,6 +17,7 @@ class MathCheckTest {
         T5Format.run()
         T6Graphs.run()
         T7Thousand.run()
+        T8CalcTwo.run()
         Report.write()
 
         val cases = Recorder.all

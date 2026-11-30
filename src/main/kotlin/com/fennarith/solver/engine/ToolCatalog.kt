@@ -211,4 +211,41 @@ val TOOLS: List<Tool> = listOf(
         "Differentiate twice, for concavity and inflection points.",
         listOf(Tool.Field("f(x)", "x^3-3x")),
     ) { f, _ -> explainSecondDerivative(n(f, 0)) },
+
+    Tool(
+        "improper", "Improper integral", "Calculus",
+        "Infinite limits or a blow-up inside: converges or diverges, and the value.",
+        listOf(Tool.Field("f(x)", "1/x^2"), Tool.Field("From (number or -inf)", "1"), Tool.Field("To (number or inf)", "inf")),
+    ) { f, _ -> improperIntegral(n(f, 0), n(f, 1), n(f, 2)) },
+
+    Tool(
+        "series", "Infinite series", "Calculus",
+        "Convergence tests (geometric, ratio, p-series, alternating, integral) and the sum.",
+        listOf(Tool.Field("Term aₙ in n", "1/n^2"), Tool.Field("Start n at", "1")),
+    ) { f, _ -> seriesWork(n(f, 0), n(f, 1)) },
+
+    Tool(
+        "radius", "Power series interval", "Calculus",
+        "Radius and interval of convergence of Σ cₙ(x − a)ⁿ, endpoints tested.",
+        listOf(Tool.Field("Coefficient cₙ in n", "1/(n*3^n)"), Tool.Field("Center a", "0")),
+    ) { f, _ -> radiusWork(n(f, 0), n(f, 1)) },
+
+    Tool(
+        "taylor", "Taylor polynomial", "Calculus",
+        "Coefficients f⁽ᵏ⁾(a)/k! up to the chosen order.",
+        listOf(Tool.Field("f(x)", "exp(x)"), Tool.Field("Center a", "0"), Tool.Field("Order", "6")),
+    ) { f, _ -> taylorWork(n(f, 0), n(f, 1), n(f, 2)) },
+
+    Tool(
+        "calc2app", "Integral applications", "Calculus",
+        "Arc length, volumes of revolution, surface area, polar area and parametric length.",
+        listOf(Tool.Field("f(x), r(θ), or x(t); y(t)", "sqrt(x)"), Tool.Field("From", "0"), Tool.Field("To", "4")),
+        choices = listOf("Arc length", "Volume about x-axis", "Volume about y-axis", "Surface area", "Polar area", "Polar arc length", "Parametric length"),
+    ) { f, c ->
+        val kind = when (c) {
+            "Volume about x-axis" -> "volx"; "Volume about y-axis" -> "voly"; "Surface area" -> "surf"
+            "Polar area" -> "polar"; "Polar arc length" -> "polararc"; "Parametric length" -> "param"; else -> "arc"
+        }
+        calcTwoApplication(kind, n(f, 0), n(f, 1), n(f, 2))
+    },
 )

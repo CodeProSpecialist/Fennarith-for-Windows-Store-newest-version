@@ -66,7 +66,7 @@ private fun evaluateWork(src: String, angle: Angle): Work {
 }
 
 private fun hasTrig(n: Node): Boolean = when (n) {
-    is Node.Call -> n.n in setOf("sin", "cos", "tan", "asin", "acos", "atan") || n.args.any(::hasTrig)
+    is Node.Call -> n.n in setOf("sin", "cos", "tan", "sec", "csc", "cot", "asin", "acos", "atan") || n.args.any(::hasTrig)
     is Node.Bin -> hasTrig(n.l) || hasTrig(n.r)
     is Node.Neg -> hasTrig(n.a)
     else -> false

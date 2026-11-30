@@ -72,6 +72,18 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
                 else -> Math.tan(radians())
             }
         }
+        "sec" -> {
+            need(1)
+            when (axis()) { 1, 3 -> fail("Secant is undefined at that angle."); 0 -> 1.0; 2 -> -1.0; else -> 1 / Math.cos(radians()) }
+        }
+        "csc" -> {
+            need(1)
+            when (axis()) { 0, 2 -> fail("Cosecant is undefined at that angle."); 1 -> 1.0; 3 -> -1.0; else -> 1 / Math.sin(radians()) }
+        }
+        "cot" -> {
+            need(1)
+            when (axis()) { 0, 2 -> fail("Cotangent is undefined at that angle."); 1, 3 -> 0.0; else -> 1 / Math.tan(radians()) }
+        }
         "asin" -> { need(1); if (a0 < -1 || a0 > 1) fail("asin is only defined from −1 to 1."); fromR(Math.asin(a0)) }
         "acos" -> { need(1); if (a0 < -1 || a0 > 1) fail("acos is only defined from −1 to 1."); fromR(Math.acos(a0)) }
         "atan" -> { need(1); fromR(Math.atan(a0)) }
