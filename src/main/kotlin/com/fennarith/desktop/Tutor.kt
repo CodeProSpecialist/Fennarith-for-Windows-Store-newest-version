@@ -26,6 +26,8 @@ internal class TutorScreen(
     private val center = CardLayout()
     private val centerPanel = JPanel(center).apply { isOpaque = false }
     private val stepsPanel = JPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
+    /** The tutor's problem box, for the header's Next Step button. */
+    fun problemText(): String = problem.text
     private val problem = JTextArea("2x^3 - 5x^2 + 3x - 1 = 0", 2, 22).apply {
         font = font.deriveFont(20f); lineWrap = true; margin = Insets(6, 8, 6, 8)
     }

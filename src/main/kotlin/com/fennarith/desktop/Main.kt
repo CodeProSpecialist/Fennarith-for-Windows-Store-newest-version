@@ -90,10 +90,11 @@ private class Desktop(private val store: StoreAccess) {
             { exprs -> showGraph(exprs) },
             { page -> selectPage(page) },
             { frame },
-        ).build())
+        ).also { tutorScreenRef = it }.build())
         tabs.addTab("College Math", collegeMath())
         tabs.addTab("Settings", settings())
-        tabs.addTab("Calculator", Dashboard({ units }, { text -> tabs.selectedIndex = 0; source.text = text; deskCalculate() }, { frame }).build())
+        tabs.addTab("Calculator", Dashboard({ units }, { text -> tabs.selectedIndex = 0; source.text = text; deskCalculate() }, { frame })
+            .also { dashboardRef = it }.build())
         tabs.addTab("Formulas", referenceSheet(FORMULAS_HTML) { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() })
         tabs.addTab("Reference", referenceSheet(REFERENCE_HTML) { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() })
         // The page bar is drawn by the nav buttons below, not by the tabbed pane.
@@ -149,11 +150,24 @@ private class Desktop(private val store: StoreAccess) {
         add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 8, 0)).apply {
             isOpaque = false
             add(PillButton("💡 Show Tips") { showTips() }.apply { toolTipText = "Tips for the page you are on" })
+            add(PillButton("➡ Helpful Next Step info", primary = true) { nextStep.next(currentProblem()) }.apply {
+                toolTipText = "Reveal the next step of the problem you are working on, one step at a time"
+            })
             add(PillButton("⚙") { selectPage("Settings") }.apply { toolTipText = "Settings" })
         }, BorderLayout.EAST)
     }
 
     private val navButtons = mutableListOf<Pair<String, JButton>>()
+    private var tutorScreenRef: TutorScreen? = null
+    private var dashboardRef: Dashboard? = null
+    private val nextStep by lazy { NextStepHelper({ frame }, { units }) }
+
+    /** The problem the student is working on, on whichever page is showing. */
+    private fun currentProblem(): String = when (tabs.getTitleAt(tabs.selectedIndex)) {
+        "Math Tutor" -> tutorScreenRef?.problemText()
+        "Calculator" -> dashboardRef?.solverText?.invoke()
+        else -> null
+    }?.takeIf { it.isNotBlank() } ?: source.text.takeIf { it.isNotBlank() } ?: feed.entries.lastOrNull()?.input ?: ""
 
     private fun selectPage(title: String) {
         val i = (0 until tabs.tabCount).firstOrNull { tabs.getTitleAt(it) == title } ?: return

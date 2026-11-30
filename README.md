@@ -46,6 +46,10 @@ Fennarith opens in a 1280 × 720 window (smaller screens get 96% of the space).
 ![Formulas](docs/screenshots/formulas.png)
 ![Reference](docs/screenshots/reference.png)
 
+**💡 Show Tips** and **➡ Helpful Next Step info** are in the header on every page. Helpful Next Step info
+reveals the solution to the problem you are working on one step at a time, so you can try each step first.
+![Helpful Next Step info](docs/screenshots/next-step.png)
+
 **Settings** — Microsoft Store license, Restore purchase, Check for updates, decimal places and About
 ![Settings](docs/screenshots/settings.png)
 

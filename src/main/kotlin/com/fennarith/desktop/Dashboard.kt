@@ -145,6 +145,9 @@ internal class Dashboard(
         toolTipText = "Type here or use the keypad. Press Enter or = to work it out. A, B, C, M and Ans can be used."
     }
     private val result = resultBox(22f)
+    /** The Equation Solver's box, for the header's Next Step button. */
+    var solverText: () -> String = { "" }
+        private set
 
     private fun scope(): Map<String, Double> = buildMap {
         memory.forEach { (k, v) -> if (v != null) put(k.lowercase(), v) }
@@ -176,6 +179,7 @@ internal class Dashboard(
     // ---- 1. Equation Solver ---------------------------------------------------
     private fun solverCard(): DashCard {
         val (input, pane) = mathBox("2x^2 - 5x - 3 = 0", 1, 20f)
+        solverText = { input.text }
         val out = resultBox(19f)
         val solve = PillButton("Solve", primary = true) {}
         val clear = PillButton("Clear") { input.text = ""; out.text = " "; input.requestFocusInWindow() }

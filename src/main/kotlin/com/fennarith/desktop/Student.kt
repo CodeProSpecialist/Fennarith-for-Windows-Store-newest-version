@@ -223,3 +223,93 @@ const val TYPING_HELP = """<html><body style='width:420px'>
 </table>
 <p><b>Enter</b> solves &nbsp;·&nbsp; <b>Shift+Enter</b> new line &nbsp;·&nbsp; the keypad has every symbol.</p>
 </body></html>"""
+
+/**
+ * Next Step: reveals the solution one step at a time, so a student can try
+ * each step on paper before peeking at the next. A small window that stays
+ * on top; a new problem starts again from step 1.
+ */
+class NextStepHelper(private val owner: () -> JFrame, private val units: () -> Angle) {
+    private var problem = ""
+    private var steps: List<String> = emptyList()
+    private var shown = 0
+    private var work: Work? = null
+    private var dialog: JDialog? = null
+    private val counter = JLabel(" ").apply { font = font.deriveFont(Font.BOLD, 16f); foreground = Ink.Muted }
+    private val text = JTextArea().apply {
+        isEditable = false; lineWrap = true; wrapStyleWord = true
+        font = font.deriveFont(22f); margin = java.awt.Insets(14, 16, 14, 16)
+    }
+    private val nextButton = JButton("Next step ▶")
+
+    fun next(current: String) {
+        val src = current.trim()
+        if (src.isEmpty()) {
+            JOptionPane.showMessageDialog(owner(), "Type a problem first, then press Helpful Next Step info to see how to start.", "Helpful Next Step info", JOptionPane.INFORMATION_MESSAGE)
+            return
+        }
+        if (src != problem || work == null) {
+            problem = src
+            shown = 0
+            work = null
+            text.text = "Working…"
+            open()
+            object : SwingWorker<Work, Unit>() {
+                override fun doInBackground() = runAction(actionsFor(src).first(), src, units())
+                override fun done() {
+                    try {
+                        val w = get()
+                        work = w
+                        steps = w.lines + listOf("Answer:  ${w.result}")
+                        reveal()
+                    } catch (e: Exception) {
+                        val why = ((e as? java.util.concurrent.ExecutionException)?.cause as? MathError)?.message
+                        text.text = why ?: "Couldn't work out the steps for this problem."
+                        counter.text = problem
+                        nextButton.isEnabled = false
+                    }
+                }
+            }.execute()
+            return
+        }
+        open()
+        reveal()
+    }
+
+    private fun reveal() {
+        if (steps.isEmpty()) return
+        shown = (shown + 1).coerceAtMost(steps.size)
+        val last = shown == steps.size
+        counter.text = if (last) "The answer  ·  $problem" else "Step $shown of ${steps.size - 1}  ·  $problem"
+        text.text = steps.take(shown).mapIndexed { i, s -> if (i == steps.size - 1) s else "${i + 1}.  $s" }.joinToString("\n\n")
+        text.foreground = Ink.Chalk
+        nextButton.isEnabled = !last
+        nextButton.text = if (last) "All steps shown ✔" else "Next step ▶"
+        SwingUtilities.invokeLater { text.caretPosition = text.document.length }
+    }
+
+    private fun open() {
+        val d = dialog ?: JDialog(owner(), "Helpful Next Step info", false).also { d ->
+            d.isAlwaysOnTop = true
+            nextButton.font = nextButton.font.deriveFont(Font.BOLD, 18f)
+            nextButton.addActionListener { reveal() }
+            val all = JButton("Show all steps").apply {
+                addActionListener { work?.let { showStepByStep(owner(), "All steps", problem, it) } }
+            }
+            val restart = JButton("Start over").apply { addActionListener { shown = 0; reveal() } }
+            d.contentPane.add(JPanel(BorderLayout(0, 8)).apply {
+                border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
+                add(counter, BorderLayout.NORTH)
+                add(JScrollPane(text).apply { verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS }, BorderLayout.CENTER)
+                add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { add(restart); add(all); add(nextButton) }, BorderLayout.SOUTH)
+            })
+            d.rootPane.defaultButton = nextButton
+            d.setSize(560, 420)
+            val o = owner()
+            d.setLocation(o.x + o.width - d.width - 30, o.y + 120)
+            dialog = d
+        }
+        d.isVisible = true
+        d.toFront()
+    }
+}
