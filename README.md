@@ -6,6 +6,20 @@ function plots and lessons. It shares a snapshot of the Kotlin math engine with
 Fennarith Algebra Solver Pro for Android.
 The engine is based on Android commit `9092158`.
 
+## College Math
+
+The College Math tab contains 800 numbered computational challenges for each
+of 61 course tracks. Pick a course and problem, then show the computed answer
+and method. Challenges are reproducible variants of defined problem families,
+such as modular exponentiation, heat-equation eigenmodes, matrix determinants
+and higher-order residues. Proof and capstone tracks use computational tasks
+such as finding counterexamples or checking an identity on a concrete input.
+
+For custom inputs, the Tools tab includes exact binomial coefficients, modular
+powers and integer matrix determinants alongside the existing calculators.
+The test suite runs all 48,800 challenge prompts and checks additional known
+answers. These exercises cover selected methods within each course.
+
 ## Build and run
 
 With JDK 21 on PATH, run the following commands.

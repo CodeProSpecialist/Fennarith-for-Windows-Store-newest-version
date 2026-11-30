@@ -47,8 +47,44 @@ private class Desktop {
         tabs.addTab("Tools", tools())
         tabs.addTab("Graph", graphTab())
         tabs.addTab("Learn", learn())
+        tabs.addTab("College Math", collegeMath())
         frame.contentPane.add(tabs)
         frame.isVisible = true
+    }
+
+    private fun collegeMath(): JPanel {
+        val courses = JComboBox(COLLEGE_COURSES.map { it.name }.toTypedArray())
+        val number = JSpinner(SpinnerNumberModel(1, 1, COLLEGE_PROBLEMS_PER_COURSE, 1))
+        val prompt = outputArea()
+        val solution = outputArea()
+        val solve = JButton("Show solution")
+        fun selected() = COLLEGE_COURSES[courses.selectedIndex].problem(number.value as Int)
+        fun refresh() {
+            val course = COLLEGE_COURSES[courses.selectedIndex]
+            prompt.text = "${course.family}\n\n${selected().prompt}"
+            prompt.caretPosition = 0
+            solution.text = ""
+        }
+        courses.addActionListener { refresh() }
+        number.addChangeListener { refresh() }
+        solve.addActionListener {
+            val problem = selected()
+            courses.isEnabled = false
+            number.isEnabled = false
+            compute(solve, solution, problem.solve, onDone = {
+                courses.isEnabled = true
+                number.isEnabled = true
+            })
+        }
+        refresh()
+        val content = JSplitPane(JSplitPane.VERTICAL_SPLIT, JScrollPane(prompt), JScrollPane(solution)).apply {
+            resizeWeight = 0.35
+        }
+        return page(
+            row(JLabel("Course").apply { labelFor = courses }, courses,
+                JLabel("Problem (1–$COLLEGE_PROBLEMS_PER_COURSE)").apply { labelFor = number }, number, solve),
+            content,
+        )
     }
 
     private fun desk(): JPanel {
