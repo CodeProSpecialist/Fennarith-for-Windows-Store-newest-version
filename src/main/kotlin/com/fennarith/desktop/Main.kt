@@ -75,7 +75,8 @@ private class Desktop(private val store: StoreAccess) {
         val usable = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
         frame.minimumSize = Dimension(minOf(720, usable.width), minOf(500, usable.height))
         // Fill most of the screen: 95% on small displays such as 1024 × 768, capped on large ones.
-        frame.size = Dimension(minOf(1440, (usable.width * 0.96).toInt()), minOf(1000, (usable.height * 0.96).toInt()))
+        // A 1280 × 720 window by default; on smaller screens, 96% of the usable area.
+        frame.size = Dimension(minOf(1280, (usable.width * 0.96).toInt()), minOf(720, (usable.height * 0.96).toInt()))
         frame.setLocation(usable.x + (usable.width - frame.width) / 2,
             usable.y + (usable.height - frame.height) / 2)
         // Pages keep their old positions (0-5) so every jump between them still works;
@@ -83,7 +84,13 @@ private class Desktop(private val store: StoreAccess) {
         tabs.addTab("Solve", desk())
         tabs.addTab("Tools", tools())
         tabs.addTab("Graphing", graphTab())
-        tabs.addTab("Math Tutor", tutor())
+        tabs.addTab("Math Tutor", TutorScreen(
+            { units },
+            { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() },
+            { exprs -> showGraph(exprs) },
+            { page -> selectPage(page) },
+            { frame },
+        ).build())
         tabs.addTab("College Math", collegeMath())
         tabs.addTab("Settings", settings())
         tabs.addTab("Calculator", Dashboard({ units }, { text -> tabs.selectedIndex = 0; source.text = text; deskCalculate() }, { frame }).build())
@@ -204,7 +211,7 @@ private class Desktop(private val store: StoreAccess) {
             border = BorderFactory.createCompoundBorder(
                 BorderFactory.createMatteBorder(1, 0, 0, 0, Ink.Rule), BorderFactory.createEmptyBorder(5, 16, 5, 16))
             add(left.apply { foreground = Ink.Muted }, BorderLayout.WEST)
-            add(JLabel("Built for college students ♡").apply { foreground = Ink.Muted }, BorderLayout.EAST)
+            if (!Screen.small) add(JLabel("Built for college students ♡").apply { foreground = Ink.Muted }, BorderLayout.EAST)
         }
     }
 
@@ -706,10 +713,10 @@ private class Desktop(private val store: StoreAccess) {
             JPanel(BorderLayout()).apply {
                 add(row(JLabel("Functions of x, separated by ;").apply { labelFor = graphInput },
                     scrollBox(graphInput, 640), graphAngle), BorderLayout.NORTH)
-                add(JPanel(BorderLayout()).apply {
-                    add(row(plot, zoomIn, zoomOut, reset), BorderLayout.NORTH)
-                    add(Keypad(compact = true), BorderLayout.CENTER)
-                }, BorderLayout.SOUTH)
+                // The graph needs the height, so the keyboard floats here instead of docking.
+                add(row(plot, zoomIn, zoomOut, reset, PillButton("⌨ Math Keyboard ⧉") { KeypadHub.popOut() }.apply {
+                    toolTipText = "Open the math keyboard in its own window"
+                }), BorderLayout.SOUTH)
             },
             graph, graphStatus,
         )
@@ -935,9 +942,10 @@ internal fun outputArea() = JTextArea().apply {
 
 /** Screen size class: 1024 × 768 and similar get a tighter layout. */
 internal object Screen {
+    /** The window is at most 720 pixels tall, so the compact layout always applies at that height or less. */
     val small: Boolean = try {
-        GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height < 900
-    } catch (e: Exception) { false }
+        minOf(720, (GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height * 0.96).toInt()) < 900
+    } catch (e: Exception) { true }
 }
 
 /** Enlarges every default font so the whole window is easy to read. */

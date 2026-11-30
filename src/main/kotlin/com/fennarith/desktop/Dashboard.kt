@@ -169,13 +169,7 @@ internal class Dashboard(
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = BorderFactory.createEmptyBorder()
             verticalScrollBar.unitIncrement = 28
-            // Open at the top, whichever box first took focus.
-            SwingUtilities.invokeLater { viewport.viewPosition = Point(0, 0) }
-            addComponentListener(object : java.awt.event.ComponentAdapter() {
-                var first = true
-                override fun componentShown(e: java.awt.event.ComponentEvent) { if (first) { first = false; viewport.viewPosition = Point(0, 0) } }
-                override fun componentResized(e: java.awt.event.ComponentEvent) { if (first) viewport.viewPosition = Point(0, 0) }
-            })
+            startAtTop(this)
         }
     }
 
@@ -480,6 +474,22 @@ internal class Dashboard(
         val action = actionsFor(src).first()
         result.text = "Working…"
         worker({ runAction(action, src, units()) }) { w, err -> show(w?.result ?: err) }
+    }
+}
+
+/** Opens a scrolling page at its top, whichever box first took focus or grew. */
+internal fun startAtTop(scroll: JScrollPane) {
+    var settled = false
+    val top = { if (!settled) scroll.viewport.viewPosition = Point(0, 0) }
+    SwingUtilities.invokeLater { top() }
+    scroll.addComponentListener(object : java.awt.event.ComponentAdapter() {
+        override fun componentShown(e: java.awt.event.ComponentEvent) = top()
+        override fun componentResized(e: java.awt.event.ComponentEvent) = top()
+    })
+    scroll.addHierarchyListener { e ->
+        if (e.changeFlags and java.awt.event.HierarchyEvent.SHOWING_CHANGED.toLong() != 0L && scroll.isShowing) {
+            SwingUtilities.invokeLater { top(); settled = true }
+        }
     }
 }
 

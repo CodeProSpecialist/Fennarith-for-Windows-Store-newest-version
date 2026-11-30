@@ -20,6 +20,35 @@ powers and integer matrix determinants alongside the existing calculators.
 The test suite runs all 48,800 challenge prompts and checks additional known
 answers. These exercises cover selected methods within each course.
 
+## Screenshots
+
+Fennarith opens in a 1280 × 720 window (smaller screens get 96% of the space).
+
+**Calculator** — equation solver, fraction entry, conversions, quick operations, memory A/B/C and a keypad with MC/MR/M+/M−
+![Calculator](docs/screenshots/calculator.png)
+
+**Solve** — answer cards with steps, Copy to paper and Check my answer, beside the neon keypad (Matrices, Calculus, Greek, Advanced)
+![Solve](docs/screenshots/solve.png)
+
+**Math Tutor** — quick topics, step-by-step solutions, live graph, formula reference, lessons and course progress
+![Math Tutor](docs/screenshots/math-tutor.png)
+
+**Graphing**
+![Graphing](docs/screenshots/graphing.png)
+
+**Tools**
+![Tools](docs/screenshots/tools.png)
+
+**College Math**
+![College Math](docs/screenshots/college-math.png)
+
+**Formulas** and **Reference**
+![Formulas](docs/screenshots/formulas.png)
+![Reference](docs/screenshots/reference.png)
+
+**Settings** — Microsoft Store license, Restore purchase, Check for updates, decimal places and About
+![Settings](docs/screenshots/settings.png)
+
 ## Homework features (Solve tab)
 
 Built for a long night of pencil-and-paper homework:
