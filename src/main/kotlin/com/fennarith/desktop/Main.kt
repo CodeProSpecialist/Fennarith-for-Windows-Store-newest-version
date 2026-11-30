@@ -24,7 +24,7 @@ import kotlin.math.pow
 fun main() {
     SwingUtilities.invokeLater {
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())
-        scaleFonts(1.4f)
+        scaleFonts(if (Screen.small) 1.2f else 1.4f)
         Desktop().show()
     }
 }
@@ -32,8 +32,8 @@ fun main() {
 private class Desktop {
     private val frame = JFrame("Fennarith Algebra Solver Pro")
     private val tabs = JTabbedPane()
-    private val source = JTextArea("2x + 3 = 11", 3, 40).apply {
-        font = font.deriveFont(24f)
+    private val source = JTextArea("2x + 3 = 11", if (Screen.small) 2 else 3, 40).apply {
+        font = font.deriveFont(if (Screen.small) 21f else 24f)
         margin = Insets(12, 14, 12, 14)
         lineWrap = true
         wrapStyleWord = true
@@ -61,7 +61,8 @@ private class Desktop {
         frame.defaultCloseOperation = JFrame.EXIT_ON_CLOSE
         val usable = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
         frame.minimumSize = Dimension(minOf(720, usable.width), minOf(500, usable.height))
-        frame.size = Dimension(minOf(1440, usable.width), minOf(1000, usable.height))
+        // Fill most of the screen: 95% on small displays such as 1024 × 768, capped on large ones.
+        frame.size = Dimension(minOf(1440, (usable.width * 0.96).toInt()), minOf(1000, (usable.height * 0.96).toInt()))
         frame.setLocation(usable.x + (usable.width - frame.width) / 2,
             usable.y + (usable.height - frame.height) / 2)
         tabs.font = tabs.font.deriveFont(Font.BOLD, tabs.font.size2D * 1.1f)
@@ -155,7 +156,7 @@ private class Desktop {
         }
         run.toolTipText = "Calculate (Ctrl+Enter)"
         val editor = JScrollPane(source).apply {
-            preferredSize = Dimension(900, 130)
+            preferredSize = Dimension(900, if (Screen.small) 84 else 130)
             minimumSize = Dimension(300, 90)
         }
         deskOutput.accessibleContext.accessibleName = "Worked solution"
@@ -166,7 +167,7 @@ private class Desktop {
                 add(editor, BorderLayout.CENTER)
             }, BorderLayout.NORTH)
             add(row(JLabel("Action:"), action, JLabel("Angles:"), angle, run, plot, clear), BorderLayout.CENTER)
-            add(Keypad(), BorderLayout.SOUTH)
+            add(Keypad(compact = Screen.small), BorderLayout.SOUTH)
         }
         val panes = JSplitPane(JSplitPane.VERTICAL_SPLIT, top, solution).apply {
             resizeWeight = 0.0
@@ -185,10 +186,7 @@ private class Desktop {
         val left = JPanel(BorderLayout()).apply {
             add(row(selection), BorderLayout.NORTH)
             add(JScrollPane(form), BorderLayout.CENTER)
-            add(JPanel(BorderLayout()).apply {
-                add(row(choices, run), BorderLayout.NORTH)
-                add(Keypad(compact = true), BorderLayout.CENTER)
-            }, BorderLayout.SOUTH)
+            add(row(choices, run), BorderLayout.SOUTH)
         }
 
         fun update() {
@@ -223,7 +221,17 @@ private class Desktop {
         update()
         return page(
             row(description),
-            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JScrollPane(toolOutput), "Result")).apply { resizeWeight = 0.5 },
+            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JScrollPane(toolOutput), "Result")).apply {
+                resizeWeight = 0.5
+                // Start with an even split; the keypad would otherwise push the result pane narrow.
+                addComponentListener(object : java.awt.event.ComponentAdapter() {
+                    var done = false
+                    override fun componentResized(e: java.awt.event.ComponentEvent) {
+                        if (!done && width > 0) { done = true; setDividerLocation(0.5) }
+                    }
+                })
+            },
+            Keypad(compact = true),
         )
     }
 
@@ -379,6 +387,13 @@ private fun outputArea() = JTextArea().apply {
     margin = Insets(16, 18, 16, 18)
 }
 
+/** Screen size class: 1024 × 768 and similar get a tighter layout. */
+private object Screen {
+    val small: Boolean = try {
+        GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height < 900
+    } catch (e: Exception) { false }
+}
+
 /** Enlarges every default font so the whole window is easy to read. */
 private fun scaleFonts(factor: Float) {
     val defaults = UIManager.getLookAndFeelDefaults()
@@ -424,6 +439,7 @@ private object LastInput {
  * inside the parentheses. Buttons never take focus, so typing continues.
  */
 private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
+    private val compactKeys = compact
     private data class Key(val label: String, val insert: String, val back: Int = 0, val tip: String)
 
     private val groups = listOf(
@@ -452,7 +468,7 @@ private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
         val keyFont = font.deriveFont(Font.BOLD, if (compact) 17f else 20f)
         var y = 0
         for ((name, keys) in groups) {
-            add(JLabel(name), GridBagConstraints().apply { gridx = 0; gridy = y; anchor = GridBagConstraints.WEST; insets = Insets(3, 6, 3, 10) })
+            add(JLabel(name), GridBagConstraints().apply { gridx = 0; gridy = y; anchor = GridBagConstraints.WEST; insets = if (compact) Insets(1, 6, 1, 10) else Insets(3, 6, 3, 10) })
             val line = JPanel(java.awt.GridLayout(1, 0, 6, 0))
             for (k in keys) line.add(keyButton(k.label, k.tip, keyFont) { insert(k.insert, k.back) })
             if (name == "Symbols") {
@@ -461,7 +477,7 @@ private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
                 line.add(keyButton("⌫", "delete the character before the cursor", keyFont) { backspace() })
             }
             add(line, GridBagConstraints().apply {
-                gridx = 1; gridy = y; weightx = 1.0; fill = GridBagConstraints.HORIZONTAL; insets = Insets(3, 0, 3, 6)
+                gridx = 1; gridy = y; weightx = 1.0; fill = GridBagConstraints.HORIZONTAL; insets = if (compact) Insets(1, 0, 1, 6) else Insets(3, 0, 3, 6)
             })
             y++
         }
@@ -471,7 +487,7 @@ private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
         font = keyFont
         isFocusable = false
         toolTipText = tip
-        margin = Insets(6, 4, 6, 4)
+        margin = if (compactKeys) Insets(2, 3, 2, 3) else Insets(6, 4, 6, 4)
         accessibleContext.accessibleName = tip
         addActionListener { onClick() }
     }
