@@ -10,23 +10,40 @@
 # packaging\msix\store-identity.txt. It also asks for the version: a new
 # app's first upload must be 1.0.0.0, and every later upload must be higher.
 
+# Unattended (GitHub Actions): pass -Name, -Publisher, -PublisherDisplayName and
+# -Version; nothing is asked and no identity file is written.
+
+param(
+    [string]$Name,
+    [string]$Publisher,
+    [string]$PublisherDisplayName,
+    [string]$Version
+)
+
 $ErrorActionPreference = "Stop"
 $root = Split-Path -Parent $PSScriptRoot
+$unattended = [bool]($Name -and $Publisher -and $Version)
 $msix = Join-Path $PSScriptRoot "msix"
 $identityFile = Join-Path $msix "store-identity.txt"
 $versionFile = Join-Path $msix "version.txt"
-$makeAppx = "C:\Program Files (x86)\Windows Kits\10\bin\10.0.26100.0\x64\makeappx.exe"
-
-if (-not (Test-Path $makeAppx)) {
-    throw "MakeAppx.exe not found at $makeAppx. Install the Windows 11 SDK 10.0.26100.0 from the Visual Studio Installer."
+# MakeAppx from the newest installed Windows 10/11 SDK.
+$makeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" -ErrorAction SilentlyContinue |
+    Sort-Object { [version]($_.Directory.Parent.Name) } | Select-Object -Last 1 -ExpandProperty FullName
+if (-not $makeAppx) {
+    throw "MakeAppx.exe not found. Install the Windows 11 SDK from the Visual Studio Installer."
 }
+Write-Host "Using $makeAppx"
 foreach ($asset in "StoreLogo.png", "Square44x44Logo.png", "Square150x150Logo.png", "Square310x310Logo.png", "Wide310x150Logo.png") {
     if (-not (Test-Path (Join-Path $msix "Assets\$asset"))) { throw "Missing MSIX asset: $asset" }
 }
 
 # ---- Store identity: saved after the first run ----
 $identity = @{}
-if (Test-Path $identityFile) {
+if ($unattended) {
+    $identity.Name = $Name
+    $identity.Publisher = $Publisher
+    $identity.PublisherDisplayName = if ($PublisherDisplayName) { $PublisherDisplayName } else { "David Roark" }
+} elseif (Test-Path $identityFile) {
     Get-Content $identityFile | ForEach-Object {
         $k, $v = $_ -split "=", 2
         if ($k) { $identity[$k.Trim()] = $v.Trim() }
@@ -45,10 +62,14 @@ if (-not $identity.Name) {
 }
 
 # ---- Version: four parts, the last 0 ----
-$last = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "" }
-$suggested = if ($last) { $p = $last.Split("."); "$($p[0]).$($p[1]).$([int]$p[2] + 1).0" } else { "1.0.0.0" }
-$version = Read-Host "Package version [$suggested]"
-if (-not $version) { $version = $suggested }
+if ($unattended) {
+    $version = $Version
+} else {
+    $last = if (Test-Path $versionFile) { (Get-Content $versionFile -Raw).Trim() } else { "" }
+    $suggested = if ($last) { $p = $last.Split("."); "$($p[0]).$($p[1]).$([int]$p[2] + 1).0" } else { "1.0.0.0" }
+    $version = Read-Host "Package version [$suggested]"
+    if (-not $version) { $version = $suggested }
+}
 if ($version -notmatch '^\d+\.\d+\.\d+\.0$') { throw "The version must look like 1.0.0.0, with the last part 0." }
 
 Push-Location $root
@@ -90,7 +111,7 @@ try {
     $output = Join-Path $root "build\Fennarith.msix"
     & $makeAppx pack /d $stage /p $output /o
     if ($LASTEXITCODE -ne 0) { throw "MakeAppx failed." }
-    Set-Content -Encoding UTF8 $versionFile $version
+    if (-not $unattended) { Set-Content -Encoding UTF8 $versionFile $version }
     Write-Host ""
     Write-Host "Built $output (version $version)."
     Write-Host "Upload it in Partner Center. The Store signs it; set up the free trial under Pricing and availability > Free trial: 30 days."

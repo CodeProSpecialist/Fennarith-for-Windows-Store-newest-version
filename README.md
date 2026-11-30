@@ -117,6 +117,14 @@ The equivalent macOS or Linux commands are `./gradlew test` and `./gradlew run`.
 
 ## Build a Microsoft Store installer
 
+**GitHub builds both installers.** Every push to main runs *Build Windows MSI*
+and *Build Windows MSIX (Microsoft Store)*; download them from the run's
+Artifacts. The MSIX is unsigned on purpose: Microsoft signs it when you submit
+it. Set the repo variable `FENNARITH_IDENTITY_NAME` (Settings > Secrets and
+variables > Actions > Variables) to the Package/Identity/Name from Partner
+Center; run the MSIX workflow by hand to choose the version (first upload:
+1.0.0.0).
+
 **For the free trial, submit the MSIX build:** run `.\packaging\build-msix.ps1`
 (JDK 21 and the Windows 11 SDK 10.0.26100.0) and upload `build\Fennarith.msix`
 in Partner Center. The MSI path below still works, but an MSI has no Microsoft

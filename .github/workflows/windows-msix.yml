@@ -1,0 +1,73 @@
+name: Build Windows MSIX (Microsoft Store)
+
+# Builds Fennarith.msix for Microsoft Store upload. The package is left
+# unsigned on purpose: Microsoft signs it when it is submitted in Partner
+# Center. The MSIX build is the one with the 30-day free trial, purchase and
+# Restore purchase, because only MSIX packages have a Microsoft Store license.
+#
+# Identity, from Partner Center > Product management > Product identity, set
+# once under Settings > Secrets and variables > Actions > Variables:
+#   FENNARITH_IDENTITY_NAME       Package/Identity/Name, e.g. DavidRoark.Fennarith...
+#   FENNARITH_PUBLISHER           Package/Identity/Publisher (CN=...); defaults to
+#                                 the account's publisher, shared with Duskarith
+#   FENNARITH_PUBLISHER_DISPLAY   Package/Properties/PublisherDisplayName (David Roark)
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Package version (four parts, last one 0). A new app's first upload must be 1.0.0.0."
+        required: true
+        default: "1.0.0.0"
+
+permissions:
+  contents: read
+
+jobs:
+  msix:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    env:
+      NAME_FROM_PARTNER_CENTER: ${{ vars.FENNARITH_IDENTITY_NAME }}
+      PUBLISHER: ${{ vars.FENNARITH_PUBLISHER || 'CN=28C55DE4-AEDA-474C-8D0D-12391530CEC3' }}
+      PUBLISHER_DISPLAY: ${{ vars.FENNARITH_PUBLISHER_DISPLAY || 'David Roark' }}
+      VERSION: ${{ github.event.inputs.version || '1.0.0.0' }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Check the Store identity
+        shell: pwsh
+        run: |
+          $name = $env:NAME_FROM_PARTNER_CENTER
+          if (-not $name) {
+            $name = "DavidRoark.FennarithAlgebraSolverPro"
+            Write-Host "::warning::FENNARITH_IDENTITY_NAME is not set, so a placeholder package name is used. Set it from Partner Center before uploading this MSIX, or the Store will reject it."
+          }
+          "IDENTITY_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Test and build the MSIX
+        shell: pwsh
+        run: .\packaging\build-msix.ps1 -Name $env:IDENTITY_NAME -Publisher $env:PUBLISHER -PublisherDisplayName $env:PUBLISHER_DISPLAY -Version $env:VERSION
+      - name: Check the package
+        shell: pwsh
+        run: |
+          $msix = "build/Fennarith.msix"
+          if (-not (Test-Path $msix)) { throw "The MSIX is missing." }
+          $makeAppx = Get-ChildItem "C:\Program Files (x86)\Windows Kits\10\bin\*\x64\makeappx.exe" |
+              Sort-Object { [version]($_.Directory.Parent.Name) } | Select-Object -Last 1 -ExpandProperty FullName
+          & $makeAppx unpack /p $msix /d build/msix-check /o
+          if ($LASTEXITCODE -ne 0) { throw "The MSIX could not be unpacked." }
+          foreach ($file in "AppxManifest.xml", "Fennarith.exe", "Assets/Square150x150Logo.png") {
+            if (-not (Test-Path (Join-Path "build/msix-check" $file))) { throw "The package is missing $file." }
+          }
+          [xml]$manifest = Get-Content build/msix-check/AppxManifest.xml
+          Write-Host "Identity: $($manifest.Package.Identity.Name)  $($manifest.Package.Identity.Publisher)  version $($manifest.Package.Identity.Version)"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Fennarith-Windows-Store-MSIX-${{ env.VERSION }}
+          path: build/Fennarith.msix
+          if-no-files-found: error
