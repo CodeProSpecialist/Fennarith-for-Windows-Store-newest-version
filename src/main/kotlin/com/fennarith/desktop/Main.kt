@@ -6,6 +6,7 @@ import java.awt.BorderLayout
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.FlowLayout
+import java.awt.Font
 import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.GridBagConstraints
@@ -23,6 +24,7 @@ import kotlin.math.pow
 fun main() {
     SwingUtilities.invokeLater {
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())
+        scaleFonts(1.4f)
         Desktop().show()
     }
 }
@@ -30,15 +32,21 @@ fun main() {
 private class Desktop {
     private val frame = JFrame("Fennarith Algebra Solver Pro")
     private val tabs = JTabbedPane()
-    private val source = JTextArea("2x + 3 = 11", 800, 500).apply {
-        font = font.deriveFont(17f)
-        margin = Insets(10, 12, 10, 12)
+    private val source = JTextArea("2x + 3 = 11", 3, 40).apply {
+        font = font.deriveFont(24f)
+        margin = Insets(12, 14, 12, 14)
+        lineWrap = true
+        wrapStyleWord = true
+        toolTipText = "Type an expression or equation. Use the keypad below for π, √, sin and other symbols."
     }
     private val action = JComboBox(Action.entries.toTypedArray())
     private val graphAngle = JComboBox(arrayOf("Radians", "Degrees"))
     private val angle = JComboBox(arrayOf("Radians", "Degrees"))
     private val units get() = if (angle.selectedIndex == 1) Angle.DEG else Angle.RAD
-    private val graphInput = JTextField("x^2 - 4", 30)
+    private val graphInput = JTextField("x^2 - 4", 36).apply {
+        font = font.deriveFont(22f)
+        margin = Insets(8, 10, 8, 10)
+    }
     private val graph = PlotPanel()
     private val graphStatus = JLabel(" ")
     private var graphEntries = emptyList<String>()
@@ -56,13 +64,16 @@ private class Desktop {
         frame.size = Dimension(minOf(1440, usable.width), minOf(1000, usable.height))
         frame.setLocation(usable.x + (usable.width - frame.width) / 2,
             usable.y + (usable.height - frame.height) / 2)
-        tabs.addTab("Solve", desk())
-        tabs.addTab("Tools", tools())
-        tabs.addTab("Graph", graphTab())
-        tabs.addTab("Learn", learn())
-        tabs.addTab("College Math", collegeMath())
+        tabs.font = tabs.font.deriveFont(Font.BOLD, tabs.font.size2D * 1.1f)
+        tabs.addTab("  Solve  ", desk())
+        tabs.addTab("  Tools  ", tools())
+        tabs.addTab("  Graph  ", graphTab())
+        tabs.addTab("  Math Tutor  ", tutor())
+        tabs.addTab("  College Math  ", collegeMath())
         frame.contentPane.add(tabs)
+        LastInput.target = source
         frame.isVisible = true
+        source.requestFocusInWindow()
     }
 
     private fun collegeMath(): JPanel {
@@ -70,7 +81,8 @@ private class Desktop {
         val number = JSpinner(SpinnerNumberModel(1, 1, COLLEGE_PROBLEMS_PER_COURSE, 1))
         val prompt = outputArea()
         val solution = outputArea()
-        val solve = JButton("Show solution")
+        val solve = primaryButton("Show solution")
+        (number.editor as? JSpinner.DefaultEditor)?.textField?.columns = 4
         fun selected() = COLLEGE_COURSES[courses.selectedIndex].problem(number.value as Int)
         fun refresh() {
             val course = COLLEGE_COURSES[courses.selectedIndex]
@@ -115,8 +127,11 @@ private class Desktop {
                 return super.getListCellRendererComponent(list, label, index, selected, focused)
             }
         }
-        val run = JButton("Calculate")
-        val plot = JButton("Graph result").apply { isEnabled = false }
+        val run = primaryButton("Calculate")
+        val plot = bigButton("Graph result").apply { isEnabled = false }
+        val clear = bigButton("Clear").apply {
+            addActionListener { source.text = ""; deskOutput.text = ""; source.requestFocusInWindow() }
+        }
         val calculate = {
             val expression = source.text
             val selected = action.selectedItem as Action
@@ -140,22 +155,24 @@ private class Desktop {
         }
         run.toolTipText = "Calculate (Ctrl+Enter)"
         val editor = JScrollPane(source).apply {
-            preferredSize = Dimension(900, 360)
-            verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
+            preferredSize = Dimension(900, 130)
+            minimumSize = Dimension(300, 90)
         }
         deskOutput.accessibleContext.accessibleName = "Worked solution"
-        val solution = JScrollPane(deskOutput).apply {
-            verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
+        val solution = titled(JScrollPane(deskOutput), "Worked solution")
+        val top = JPanel(BorderLayout(0, 8)).apply {
+            add(JPanel(BorderLayout(0, 4)).apply {
+                add(heading("Type an expression or equation").apply { labelFor = source }, BorderLayout.NORTH)
+                add(editor, BorderLayout.CENTER)
+            }, BorderLayout.NORTH)
+            add(row(JLabel("Action:"), action, JLabel("Angles:"), angle, run, plot, clear), BorderLayout.CENTER)
+            add(Keypad(), BorderLayout.SOUTH)
         }
-        val panes = JSplitPane(JSplitPane.VERTICAL_SPLIT, editor, solution).apply {
-            resizeWeight = 0.4
+        val panes = JSplitPane(JSplitPane.VERTICAL_SPLIT, top, solution).apply {
+            resizeWeight = 0.0
             isContinuousLayout = true
         }
-        SwingUtilities.invokeLater { panes.setDividerLocation(0.4) }
-        return page(
-            row(JLabel("Expression or equation").apply { labelFor = source }, action, angle, run, plot),
-            panes,
-        )
+        return page(heading("Ctrl+Enter calculates. Click the keypad to insert symbols that are not on your keyboard.", small = true), panes)
     }
 
     private fun tools(): JPanel {
@@ -163,12 +180,15 @@ private class Desktop {
         val form = JPanel(GridBagLayout())
         val fields = mutableListOf<javax.swing.text.JTextComponent>()
         val choices = JComboBox<String>()
-        val run = JButton("Calculate")
-        val description = JLabel()
+        val run = primaryButton("Calculate")
+        val description = heading("")
         val left = JPanel(BorderLayout()).apply {
             add(row(selection), BorderLayout.NORTH)
             add(JScrollPane(form), BorderLayout.CENTER)
-            add(row(choices, run), BorderLayout.SOUTH)
+            add(JPanel(BorderLayout()).apply {
+                add(row(choices, run), BorderLayout.NORTH)
+                add(Keypad(compact = true), BorderLayout.CENTER)
+            }, BorderLayout.SOUTH)
         }
 
         fun update() {
@@ -177,7 +197,9 @@ private class Desktop {
             form.removeAll()
             fields.clear()
             tool.fields.forEachIndexed { index, field ->
-                val input = if (field.multiline) JTextArea(field.initial, 8, 24) else JTextField(field.initial, 24)
+                val input = if (field.multiline) JTextArea(field.initial, 6, 22) else JTextField(field.initial, 22)
+                input.font = input.font.deriveFont(20f)
+                input.margin = Insets(6, 8, 6, 8)
                 val component = if (field.multiline) JScrollPane(input) else input
                 form.add(JLabel(field.label).apply { labelFor = input }, constraints(0, index))
                 form.add(component, constraints(1, index).apply { fill = GridBagConstraints.HORIZONTAL; weightx = 1.0 })
@@ -201,12 +223,12 @@ private class Desktop {
         update()
         return page(
             row(description),
-            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, JScrollPane(toolOutput)).apply { resizeWeight = 0.48 },
+            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JScrollPane(toolOutput), "Result")).apply { resizeWeight = 0.5 },
         )
     }
 
     private fun graphTab(): JPanel {
-        val plot = JButton("Plot")
+        val plot = primaryButton("Plot")
         val draw = {
             val mode = if (graphAngle.selectedIndex == 1) Angle.DEG else Angle.RAD
             drawGraph(graphInput.text.split(';'), mode)
@@ -214,9 +236,9 @@ private class Desktop {
         plot.addActionListener { draw() }
         graphInput.addActionListener { draw() }
         graphAngle.addActionListener { draw() }
-        val zoomIn = JButton("Zoom In").apply { addActionListener { zoomGraph(0.8) } }
-        val zoomOut = JButton("Zoom Out").apply { addActionListener { zoomGraph(1.25) } }
-        val reset = JButton("Reset Zoom").apply { addActionListener { renderGraph(fittedWindow) } }
+        val zoomIn = bigButton("Zoom In").apply { addActionListener { zoomGraph(0.8) } }
+        val zoomOut = bigButton("Zoom Out").apply { addActionListener { zoomGraph(1.25) } }
+        val reset = bigButton("Reset Zoom").apply { addActionListener { renderGraph(fittedWindow) } }
         graph.addMouseWheelListener { event ->
             val x = event.x.toDouble() / (graph.width - 1).coerceAtLeast(1)
             val y = 1 - event.y.toDouble() / (graph.height - 1).coerceAtLeast(1)
@@ -227,7 +249,10 @@ private class Desktop {
             JPanel(BorderLayout()).apply {
                 add(row(JLabel("Functions of x, separated by ;").apply { labelFor = graphInput },
                     graphInput, graphAngle), BorderLayout.NORTH)
-                add(row(plot, zoomIn, zoomOut, reset), BorderLayout.SOUTH)
+                add(JPanel(BorderLayout()).apply {
+                    add(row(plot, zoomIn, zoomOut, reset), BorderLayout.NORTH)
+                    add(Keypad(compact = true), BorderLayout.CENTER)
+                }, BorderLayout.SOUTH)
             },
             graph, graphStatus,
         )
@@ -279,10 +304,10 @@ private class Desktop {
             ?: "x from ${prettyNum(window.xMin)} to ${prettyNum(window.xMax)}   ·   y from ${prettyNum(window.yMin)} to ${prettyNum(window.yMax)}"
     }
 
-    private fun learn(): JPanel {
+    private fun tutor(): JPanel {
         val selection = JComboBox(LESSONS.map { "${it.track} • ${it.title}" }.toTypedArray())
         val lessonText = outputArea()
-        val example = JButton()
+        val example = primaryButton("")
         fun update() {
             val lesson = LESSONS[selection.selectedIndex]
             lessonText.text = (listOf(lesson.title) + lesson.body).joinToString("\n\n")
@@ -301,7 +326,14 @@ private class Desktop {
             }
         }
         update()
-        return page(row(selection, example), JScrollPane(lessonText))
+        lessonText.font = lessonText.font.deriveFont(20f)
+        return page(
+            JPanel(BorderLayout(0, 6)).apply {
+                add(heading("Math Tutor — pick a lesson, read it, then try the example"), BorderLayout.NORTH)
+                add(row(JLabel("Lesson:"), selection, example), BorderLayout.CENTER)
+            },
+            JScrollPane(lessonText),
+        )
     }
 }
 
@@ -343,8 +375,135 @@ private fun outputArea() = JTextArea().apply {
     isEditable = false
     lineWrap = true
     wrapStyleWord = true
-    font = font.deriveFont(16f)
-    margin = Insets(16, 16, 16, 16)
+    font = font.deriveFont(19f)
+    margin = Insets(16, 18, 16, 18)
+}
+
+/** Enlarges every default font so the whole window is easy to read. */
+private fun scaleFonts(factor: Float) {
+    val defaults = UIManager.getLookAndFeelDefaults()
+    for (key in defaults.keys.toList()) {
+        val value = defaults[key]
+        if (value is java.awt.Font) {
+            UIManager.put(key, javax.swing.plaf.FontUIResource(value.deriveFont(maxOf(value.size2D * factor, 15f))))
+        }
+    }
+}
+
+private fun bigButton(text: String) = JButton(text).apply {
+    margin = Insets(8, 16, 8, 16)
+}
+
+private fun primaryButton(text: String) = bigButton(text).apply {
+    font = font.deriveFont(Font.BOLD)
+}
+
+private fun heading(text: String, small: Boolean = false) = JLabel(text).apply {
+    font = if (small) font.deriveFont(Font.ITALIC) else font.deriveFont(Font.BOLD, font.size2D * 1.1f)
+}
+
+private fun titled(component: JComponent, title: String) = component.apply {
+    border = BorderFactory.createTitledBorder(title)
+}
+
+/** The text box the user last typed in, so keypad buttons know where to insert. */
+private object LastInput {
+    var target: javax.swing.text.JTextComponent? = null
+
+    init {
+        java.awt.KeyboardFocusManager.getCurrentKeyboardFocusManager().addPropertyChangeListener("permanentFocusOwner") { e ->
+            val c = e.newValue as? javax.swing.text.JTextComponent
+            if (c != null && c.isEditable) target = c
+        }
+    }
+}
+
+/**
+ * Clickable buttons for math that a computer keyboard lacks: π, √, powers,
+ * trig and logs. Functions wrap any selected text and leave the caret
+ * inside the parentheses. Buttons never take focus, so typing continues.
+ */
+private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
+    private data class Key(val label: String, val insert: String, val back: Int = 0, val tip: String)
+
+    private val groups = listOf(
+        "Symbols" to listOf(
+            Key("π", "pi", tip = "pi"), Key("e", "e", tip = "Euler's number"), Key("∞", "inf", tip = "infinity, for limits and integrals"),
+            Key("θ", "theta", tip = "theta"), Key("( )", "()", 1, "parentheses"), Key(";", "; ", tip = "separate several graphs"),
+        ),
+        "Powers & roots" to listOf(
+            Key("x²", "^2", tip = "square"), Key("x³", "^3", tip = "cube"), Key("xʸ", "^", tip = "power"),
+            Key("x⁻¹", "^(-1)", tip = "reciprocal"), Key("√", "sqrt()", 1, "square root"), Key("∛", "cbrt()", 1, "cube root"),
+            Key("|x|", "abs()", 1, "absolute value"), Key("n!", "!", tip = "factorial"),
+        ),
+        "Trig" to listOf(
+            Key("sin", "sin()", 1, "sine"), Key("cos", "cos()", 1, "cosine"), Key("tan", "tan()", 1, "tangent"),
+            Key("sec", "sec()", 1, "secant"), Key("csc", "csc()", 1, "cosecant"), Key("cot", "cot()", 1, "cotangent"),
+            Key("sin⁻¹", "asin()", 1, "inverse sine"), Key("cos⁻¹", "acos()", 1, "inverse cosine"), Key("tan⁻¹", "atan()", 1, "inverse tangent"),
+        ),
+        "Logs & exp" to listOf(
+            Key("ln", "ln()", 1, "natural log"), Key("log", "log()", 1, "log base 10"), Key("logₐ", "log(, )", 3, "log with a base: log(x, base)"),
+            Key("eˣ", "exp()", 1, "e to a power"), Key("sinh", "sinh()", 1, "hyperbolic sine"), Key("cosh", "cosh()", 1, "hyperbolic cosine"),
+        ),
+    )
+
+    init {
+        border = BorderFactory.createTitledBorder("Math keypad")
+        val keyFont = font.deriveFont(Font.BOLD, if (compact) 17f else 20f)
+        var y = 0
+        for ((name, keys) in groups) {
+            add(JLabel(name), GridBagConstraints().apply { gridx = 0; gridy = y; anchor = GridBagConstraints.WEST; insets = Insets(3, 6, 3, 10) })
+            val line = JPanel(java.awt.GridLayout(1, 0, 6, 0))
+            for (k in keys) line.add(keyButton(k.label, k.tip, keyFont) { insert(k.insert, k.back) })
+            if (name == "Symbols") {
+                line.add(keyButton("◀", "move cursor left", keyFont) { move(-1) })
+                line.add(keyButton("▶", "move cursor right", keyFont) { move(1) })
+                line.add(keyButton("⌫", "delete the character before the cursor", keyFont) { backspace() })
+            }
+            add(line, GridBagConstraints().apply {
+                gridx = 1; gridy = y; weightx = 1.0; fill = GridBagConstraints.HORIZONTAL; insets = Insets(3, 0, 3, 6)
+            })
+            y++
+        }
+    }
+
+    private fun keyButton(label: String, tip: String, keyFont: java.awt.Font, onClick: () -> Unit) = JButton(label).apply {
+        font = keyFont
+        isFocusable = false
+        toolTipText = tip
+        margin = Insets(6, 4, 6, 4)
+        accessibleContext.accessibleName = tip
+        addActionListener { onClick() }
+    }
+
+    private fun target(): javax.swing.text.JTextComponent? = LastInput.target?.takeIf { it.isShowing && it.isEditable }
+
+    private fun insert(text: String, back: Int) {
+        val t = target() ?: return
+        val selected = t.selectedText
+        if (back > 0 && !selected.isNullOrEmpty()) {
+            // Wrap the selection: sqrt() around "x+1" gives sqrt(x+1).
+            val open = text.substring(0, text.length - back)
+            t.replaceSelection(open + selected + text.substring(text.length - back))
+        } else {
+            t.replaceSelection(text)
+            t.caretPosition = (t.caretPosition - back).coerceAtLeast(0)
+        }
+        t.requestFocusInWindow()
+    }
+
+    private fun move(delta: Int) {
+        val t = target() ?: return
+        t.caretPosition = (t.caretPosition + delta).coerceIn(0, t.document.length)
+        t.requestFocusInWindow()
+    }
+
+    private fun backspace() {
+        val t = target() ?: return
+        if (!t.selectedText.isNullOrEmpty()) t.replaceSelection("")
+        else if (t.caretPosition > 0) t.document.remove(t.caretPosition - 1, 1)
+        t.requestFocusInWindow()
+    }
 }
 
 private fun row(vararg items: JComponent) = JPanel(FlowLayout(FlowLayout.LEADING)).apply {
