@@ -624,7 +624,7 @@ private class Keypad(compact: Boolean = false, floating: Boolean = false) : JPan
         pages.isFocusable = false
         val header = JPanel(BorderLayout()).apply {
             add(JLabel("  Math keyboard — hover a key to see what it does").apply { font = font.deriveFont(Font.BOLD) }, BorderLayout.WEST)
-            val toggle = object : JButton(if (floating) "Put Keyboard Back in Window" else "Pop Out Math Keyboard ⧉") {
+            val toggle = object : JButton(if (floating) "Pop in" else "Pop Out Math Keyboard ⧉") {
                 // Painted by hand so the bright colour shows on every Windows theme.
                 override fun paintComponent(g: Graphics) {
                     val g2 = g.create() as Graphics2D
