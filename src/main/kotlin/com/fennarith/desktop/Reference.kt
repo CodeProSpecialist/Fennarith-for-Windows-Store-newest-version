@@ -22,56 +22,9 @@ a { color: #0F6E56; font-weight: bold; }
 
 private fun use(expr: String) = "<a href=\"use:${expr.replace("\"", "&quot;")}\">Use ▸</a>"
 
-val FORMULAS_HTML = """<html><head>$STYLE</head><body>
-<h2>Algebra</h2>
-<table>
-<tr><td class=n>Quadratic formula</td><td class=f>x = (−b ± √(b² − 4ac)) / 2a</td><td>${use("2x^2 - 5x - 3 = 0")}</td></tr>
-<tr><td class=n>Discriminant</td><td class=f>b² − 4ac &gt; 0: two roots · = 0: one · &lt; 0: complex</td><td></td></tr>
-<tr><td class=n>Vertex of a parabola</td><td class=f>x = −b / 2a</td><td>${use("x^2 - 6x + 5")}</td></tr>
-<tr><td class=n>Slope</td><td class=f>m = (y₂ − y₁) / (x₂ − x₁)</td><td></td></tr>
-<tr><td class=n>Point-slope line</td><td class=f>y − y₁ = m(x − x₁)</td><td></td></tr>
-<tr><td class=n>Distance</td><td class=f>d = √((x₂ − x₁)² + (y₂ − y₁)²)</td><td>${use("sqrt((7-1)^2 + (10-2)^2)")}</td></tr>
-<tr><td class=n>Midpoint</td><td class=f>((x₁ + x₂)/2, (y₁ + y₂)/2)</td><td></td></tr>
-<tr><td class=n>Difference of squares</td><td class=f>a² − b² = (a − b)(a + b)</td><td>${use("x^2 - 9")}</td></tr>
-<tr><td class=n>Perfect square</td><td class=f>(a ± b)² = a² ± 2ab + b²</td><td>${use("(x + 4)^2")}</td></tr>
-<tr><td class=n>Sum / difference of cubes</td><td class=f>a³ ± b³ = (a ± b)(a² ∓ ab + b²)</td><td></td></tr>
-<tr><td class=n>Compound interest</td><td class=f>A = P(1 + r/n)<sup>nt</sup></td><td>${use("1000(1 + 0.05/12)^(12*10)")}</td></tr>
-<tr><td class=n>Continuous growth</td><td class=f>A = Pe<sup>rt</sup></td><td>${use("1000*exp(0.05*10)")}</td></tr>
-</table>
-<h2>Exponents and logarithms</h2>
-<table>
-<tr><td class=f>aᵐ · aⁿ = aᵐ⁺ⁿ</td><td class=f>(aᵐ)ⁿ = aᵐⁿ</td><td class=f>a⁻ⁿ = 1/aⁿ</td></tr>
-<tr><td class=f>log(xy) = log x + log y</td><td class=f>log(x/y) = log x − log y</td><td class=f>log(xⁿ) = n log x</td></tr>
-<tr><td class=f>log<sub>b</sub> x = ln x / ln b</td><td class=f>b<sup>log<sub>b</sub> x</sup> = x</td><td>${use("2^x = 32")}</td></tr>
-</table>
-<h2>Trigonometry</h2>
-<table>
-<tr><td class=n>Pythagorean</td><td class=f>sin²θ + cos²θ = 1 · 1 + tan²θ = sec²θ</td><td>${use("sin(x)^2 + cos(x)^2")}</td></tr>
-<tr><td class=n>Double angle</td><td class=f>sin 2θ = 2 sin θ cos θ · cos 2θ = cos²θ − sin²θ</td><td></td></tr>
-<tr><td class=n>Law of sines</td><td class=f>a/sin A = b/sin B = c/sin C</td><td></td></tr>
-<tr><td class=n>Law of cosines</td><td class=f>c² = a² + b² − 2ab cos C</td><td></td></tr>
-<tr><td class=n>Arc length / sector</td><td class=f>s = rθ · A = ½r²θ</td><td></td></tr>
-</table>
-<h2>Calculus</h2>
-<table>
-<tr><td class=n>Power rule</td><td class=f>d/dx xⁿ = nxⁿ⁻¹ · ∫ xⁿ dx = xⁿ⁺¹/(n+1) + C</td><td>${use("x^5")}</td></tr>
-<tr><td class=n>Product rule</td><td class=f>(fg)′ = f′g + fg′</td><td>${use("x^2*sin(x)")}</td></tr>
-<tr><td class=n>Quotient rule</td><td class=f>(f/g)′ = (f′g − fg′)/g²</td><td>${use("sin(x)/x")}</td></tr>
-<tr><td class=n>Chain rule</td><td class=f>(f(g(x)))′ = f′(g(x)) g′(x)</td><td>${use("sin(x^2)")}</td></tr>
-<tr><td class=n>Integration by parts</td><td class=f>∫ u dv = uv − ∫ v du</td><td>${use("x*exp(x)")}</td></tr>
-<tr><td class=n>Fundamental theorem</td><td class=f>∫ₐᵇ f(x) dx = F(b) − F(a)</td><td></td></tr>
-<tr><td class=n>Geometric series</td><td class=f>Σ arⁿ = a/(1 − r) when |r| &lt; 1</td><td></td></tr>
-<tr><td class=n>Taylor series</td><td class=f>f(x) = Σ f⁽ⁿ⁾(a)(x − a)ⁿ/n!</td><td></td></tr>
-</table>
-<h2>Geometry</h2>
-<table>
-<tr><td class=n>Circle</td><td class=f>A = πr² · C = 2πr</td><td>${use("pi*5^2")}</td></tr>
-<tr><td class=n>Sphere</td><td class=f>V = (4/3)πr³ · S = 4πr²</td><td>${use("4/3*pi*3^3")}</td></tr>
-<tr><td class=n>Cylinder</td><td class=f>V = πr²h</td><td></td></tr>
-<tr><td class=n>Cone</td><td class=f>V = (1/3)πr²h</td><td></td></tr>
-<tr><td class=n>Triangle</td><td class=f>A = ½bh · Heron: √(s(s−a)(s−b)(s−c))</td><td></td></tr>
-</table>
-</body></html>"""
+val FORMULAS_HTML: String by lazy { formulasHtml(STYLE) }
+
+internal fun formulaUse(expr: String) = use(expr)
 
 val REFERENCE_HTML = """<html><head>$STYLE</head><body>
 <h2>Unit circle</h2>

@@ -96,7 +96,10 @@ private class Desktop(private val store: StoreAccess) {
         tabs.addTab("Settings", settings())
         tabs.addTab("Calculator", Dashboard({ units }, { text -> tabs.selectedIndex = 0; source.text = text; deskCalculate() }, { frame })
             .also { dashboardRef = it }.build())
-        tabs.addTab("Formulas", referenceSheet(FORMULAS_HTML) { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() })
+        tabs.addTab("Formulas", referenceSheet(FORMULAS_HTML) { text ->
+            // Paste the formula where the cursor is in the problem, not over it.
+            selectPage("Solve"); source.requestFocusInWindow(); source.replaceSelection(text)
+        })
         tabs.addTab("Reference", referenceSheet(REFERENCE_HTML) { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() })
         // The page bar is drawn by the nav buttons below, not by the tabbed pane.
         tabs.setUI(object : javax.swing.plaf.basic.BasicTabbedPaneUI() {
@@ -163,7 +166,7 @@ private class Desktop(private val store: StoreAccess) {
     private var dashboardRef: Dashboard? = null
     private val nextStep by lazy { NextStepHelper({ frame }, { units }, ::stepTask) }
     private var collegeCurrent: (() -> Pair<String, CollegeProblem>)? = null
-    private var toolsCurrent: (() -> String)? = null
+    private var toolsCurrent: (() -> StepTask?)? = null
 
     /** What the Helpful Next Step window walks through for each screen. */
     private fun stepTask(screen: String): StepTask? {
@@ -172,10 +175,15 @@ private class Desktop(private val store: StoreAccess) {
             return StepTask(src) { runAction(actionsFor(src).first(), src, units) }
         }
         return when (screen) {
-            "Solve" -> typed(source.text.ifBlank { feed.entries.lastOrNull()?.input })
+            "Solve" -> {
+                // The calculation actually run (∫, d/dx, solve…) when the box still holds that problem.
+                val typedText = source.text.trim()
+                val done = feed.entries.lastOrNull { it.work != null && (typedText.isEmpty() || it.input.trim() == typedText) }
+                if (done != null) StepTask(done.input) { done.work!! } else typed(typedText)
+            }
             "Calculator" -> typed(dashboardRef?.solverText?.invoke())
             "Math Tutor" -> typed(tutorScreenRef?.problemText())
-            "Tools" -> typed(toolsCurrent?.invoke())
+            "Tools" -> toolsCurrent?.invoke()
             "Graphing" -> graphInput.text.split(';').firstOrNull { it.isNotBlank() }?.trim()?.let { f ->
                 typed(if (f.contains('=')) f else "$f = 0")
             }
@@ -272,7 +280,7 @@ private class Desktop(private val store: StoreAccess) {
         collegeCurrent = { "${COLLEGE_COURSES[courses.selectedIndex].name} #${number.value}" to selected() }
         fun refresh() {
             val course = COLLEGE_COURSES[courses.selectedIndex]
-            prompt.text = "${course.family}\n\n${selected().prompt}"
+            prompt.text = "${selected().topic.ifEmpty { course.family }}\n\n${selected().prompt}"
             prompt.caretPosition = 0
             solution.text = ""
             collegeWork = null
@@ -296,7 +304,10 @@ private class Desktop(private val store: StoreAccess) {
             add(JScrollPane(box), BorderLayout.CENTER)
             add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 2)).apply {
                 isOpaque = false
-                add(PillButton("📋 Copy $what", small = true) { copyText(box) }.apply { toolTipText = "Copy the $what (or just the selected part)" })
+                if (what == "solution") {
+                    add(PillButton("📋 Copy Answer", small = true) { collegeWork?.let { copyAnswer(it) } }.apply { toolTipText = "Copy just the answer" })
+                    add(PillButton("📋 Copy All Steps", small = true) { collegeWork?.let { copySteps(selected().prompt, it) } ?: copyText(box) }.apply { toolTipText = "Copy the problem, every step and the answer" })
+                } else add(PillButton("📋 Copy $what", small = true) { copyText(box) }.apply { toolTipText = "Copy the $what (or just the selected part)" })
                 add(PillButton("📥 Paste into Solve", small = true) {
                     val clip = runCatching {
                         java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as String
@@ -345,7 +356,7 @@ private class Desktop(private val store: StoreAccess) {
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = RoundBorder(Neon.Green, 3, 16)
             // The visible part of the 800-line box; the always-on bar scrolls the rest.
-            preferredSize = Dimension(440, if (Screen.small) 150 else 220)
+            preferredSize = Dimension(440, if (Screen.small) 84 else 170)
             minimumSize = Dimension(240, 110)
             verticalScrollBar.unitIncrement = 20
         }
@@ -381,9 +392,9 @@ private class Desktop(private val store: StoreAccess) {
         val printIt = PillButton("Save / Print homework", small = true) { exportHomework() }.apply {
             toolTipText = "Make a printable page of every problem, answer and step"
         }
-        val help = PillButton("How do I type this?", small = true) {
+        val help = PillButton("? Typing help", small = true) {
             JOptionPane.showMessageDialog(frame, TYPING_HELP, "How to type a problem", JOptionPane.INFORMATION_MESSAGE)
-        }
+        }.apply { toolTipText = "How do I type this?" }
         val studyBar = JPanel(BorderLayout(8, 0)).apply {
             background = Ink.Desk
             border = BorderFactory.createEmptyBorder(6, 12, 6, 12)
@@ -402,6 +413,7 @@ private class Desktop(private val store: StoreAccess) {
                         isOpaque = false
                         add(heading("Problem #").apply { labelFor = problemNo; foreground = Neon.Text })
                         add(problemNo)
+                        add(help)
                     }, BorderLayout.WEST)
                     add(angleToggle, BorderLayout.EAST)
                 }, BorderLayout.NORTH)
@@ -411,7 +423,6 @@ private class Desktop(private val store: StoreAccess) {
                     add(JPanel(BorderLayout()).apply {
                         isOpaque = false
                         add(preview, BorderLayout.CENTER)
-                        add(help, BorderLayout.EAST)
                     }, BorderLayout.NORTH)
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
@@ -590,9 +601,7 @@ private class Desktop(private val store: StoreAccess) {
                     source.requestFocusInWindow()
                 })
                 add(Box.createHorizontalStrut(8))
-                add(PillButton("Copy", small = true) {
-                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(work.result), null)
-                })
+                add(PillButton("📋 Copy Answer", small = true) { copyAnswer(work) }.apply { toolTipText = "Copy just the answer" })
 
             }
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -600,6 +609,8 @@ private class Desktop(private val store: StoreAccess) {
         if (work != null) line(JPanel(FlowLayout(FlowLayout.LEADING, 0, 2)).apply {
             isOpaque = false
             add(PillButton("📈 Plot the Graph of this Answer", small = true) { plotAnswer(e.input, work) })
+            add(Box.createHorizontalStrut(8))
+            add(PillButton("📋 Copy All Steps", small = true) { copySteps(e.input, work) }.apply { toolTipText = "Copy the problem, every step and the answer" })
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         })
         if (work != null) {
@@ -670,8 +681,17 @@ private class Desktop(private val store: StoreAccess) {
         val selection = JComboBox(TOOLS.map { "${it.group} • ${it.name}" }.toTypedArray())
         val form = JPanel(GridBagLayout())
         val fields = mutableListOf<javax.swing.text.JTextComponent>()
-        toolsCurrent = { fields.firstOrNull()?.text.orEmpty() }
+        val choicesRef = arrayOfNulls<JComboBox<String>>(1)
+        val pickRef = arrayOfNulls<JComboBox<String>>(1)
+        toolsCurrent = {
+            val tool = TOOLS[pickRef[0]!!.selectedIndex]
+            val inputs = fields.map { it.text }
+            val choice = choicesRef[0]?.selectedItem as? String ?: ""
+            if (inputs.all { it.isBlank() }) null
+            else StepTask(tool.name + ": " + inputs.filter { it.isNotBlank() }.joinToString(", ") { it.trim().replace("\n", " ") }) { tool.compute(inputs, choice) }
+        }
         val choices = JComboBox<String>()
+        choicesRef[0] = choices; pickRef[0] = selection
         val run = primaryButton("Calculate")
         val description = heading("")
         val left = JPanel(BorderLayout()).apply {
@@ -1320,6 +1340,55 @@ internal object KeypadHub {
     var answer: String? = null
     val docked = mutableListOf<Keypad>()
     var floating: JDialog? = null
+    var floatingPad: Keypad? = null
+    /** The problem box the keyboard's tools write into (never a fraction box). */
+    var mainTarget: javax.swing.text.JTextComponent? = null
+
+    fun rememberTarget() {
+        LastInput.target?.takeIf { it.getClientProperty("fraction") == null && it.isShowing }?.let { mainTarget = it }
+    }
+
+    /** Puts text into the problem at its cursor, replacing any selection. */
+    fun insertMain(text: String) {
+        val t = mainTarget?.takeIf { it.isShowing && it.isEditable } ?: LastInput.target?.takeIf { it.isShowing && it.isEditable } ?: return
+        t.replaceSelection(text)
+        t.requestFocusInWindow()
+    }
+
+    /** Type a fraction: pops the keyboard out if needed and opens the numerator and denominator boxes. */
+    fun typeFraction() {
+        rememberTarget()
+        if (floating == null) popOut()
+        floatingPad?.openFraction()
+    }
+
+    /** Fraction to Decimal / Decimal to Fraction on the selection, or the whole box. */
+    fun convert(toDecimal: Boolean) {
+        rememberTarget()
+        val t = mainTarget?.takeIf { it.isShowing && it.isEditable } ?: return
+        val picked = t.selectedText?.takeIf { it.isNotBlank() }
+        val src = (picked ?: t.text).trim()
+        val title = if (toDecimal) "Fraction to Decimal" else "Decimal to Fraction"
+        if (src.isEmpty()) { JOptionPane.showMessageDialog(owner, "Type a ${if (toDecimal) "fraction like 3/8" else "decimal like 0.375"} first.", title, JOptionPane.INFORMATION_MESSAGE); return }
+        val w = try { if (toDecimal) fractionToDecimal(src) else decimalToFraction(src) } catch (e: Exception) {
+            JOptionPane.showMessageDialog(owner, e.message ?: "That can't be converted.", title, JOptionPane.INFORMATION_MESSAGE); return
+        }
+        val value = w.result.substringAfterLast("=").substringBefore("(").trim().ifEmpty { w.result }
+        if (picked != null) t.replaceSelection(value) else t.text = value
+        t.requestFocusInWindow()
+        owner?.let { showStepByStep(it, title, src, w) }
+    }
+
+    /** Paste a Formula: every formula from the Formulas page; Use pastes it at the cursor. */
+    fun pasteFormula() {
+        rememberTarget()
+        val d = JDialog(owner, "Paste a Formula", false)
+        d.isAlwaysOnTop = true
+        d.contentPane.add(referenceSheet(FORMULAS_HTML) { insertMain(it) })
+        d.setSize(760, 640)
+        d.setLocationRelativeTo(owner)
+        d.isVisible = true
+    }
 
     /** Shows the keypad in its own always-on-top window and hides the docked copies to free space. */
     fun popOut() {
@@ -1340,12 +1409,13 @@ internal object KeypadHub {
             })
         }
         floating = dialog
+        floatingPad = pad
         docked.forEach { it.isVisible = false; relayout(it) }
         dialog.isVisible = true
     }
 
     fun dockBack() {
-        floating?.let { val d = it; floating = null; if (d.isDisplayable) d.dispose() }
+        floating?.let { val d = it; floating = null; floatingPad = null; if (d.isDisplayable) d.dispose() }
         docked.forEach { it.isVisible = true; relayout(it) }
     }
 
@@ -1365,7 +1435,51 @@ internal object KeypadHub {
  * of a scientific calculator: f(x), calculus tools, constants and units.
  * Keys type into the box last clicked and never take focus.
  */
-internal class Keypad(compact: Boolean = false, floating: Boolean = false) : JPanel(BorderLayout(0, 6)) {
+internal class Keypad(compact: Boolean = false, private val floating: Boolean = false) : JPanel(BorderLayout(0, 6)) {
+    private fun fractionBox() = JTextArea(1, 18).apply {
+        lineWrap = true
+        font = font.deriveFont(20f)
+        margin = Insets(4, 8, 4, 8)
+        putClientProperty("fraction", true)
+        (document as? javax.swing.text.AbstractDocument)?.documentFilter = object : javax.swing.text.DocumentFilter() {
+            override fun insertString(fb: FilterBypass, offset: Int, string: String?, attr: javax.swing.text.AttributeSet?) =
+                replace(fb, offset, 0, string, attr)
+            override fun replace(fb: FilterBypass, offset: Int, length: Int, text: String?, attrs: javax.swing.text.AttributeSet?) {
+                val clean = (text ?: "").replace("\n", "")
+                val room = 35 - (fb.document.length - length)
+                if (room > 0) fb.replace(offset, length, clean.take(room), attrs)
+            }
+        }
+    }
+    private val numerator = fractionBox()
+    private val denominator = fractionBox()
+    private var lastFraction: JTextArea = numerator
+    private val fraction = JPanel(GridBagLayout()).apply {
+        isOpaque = false
+        isVisible = false
+    }
+
+    /** Shows the numerator and denominator boxes at the top of the floating keyboard. */
+    fun openFraction() {
+        if (!floating) return
+        fraction.isVisible = true
+        val window = SwingUtilities.getWindowAncestor(this) as? JDialog
+        window?.let {
+            it.focusableWindowState = true      // the fraction boxes need typing
+            it.setSize(it.width, maxOf(it.height, it.preferredSize.height))
+            it.toFront()
+        }
+        revalidate()
+        SwingUtilities.invokeLater { numerator.requestFocusInWindow() }
+    }
+
+    private fun fractionText(): String? {
+        val n = numerator.text.trim(); val d = denominator.text.trim()
+        if (n.isEmpty() || d.isEmpty()) return null
+        fun wrap(s: String) = if (s.all { it.isLetterOrDigit() || it == '.' }) s else "($s)"
+        return "${wrap(n)}/${wrap(d)}"
+    }
+
     private enum class Tone { DIGIT, BUILD, OP, ACCENT }
     private sealed interface K { val label: String; val tip: String; val tone: Tone }
     private data class Ins(override val label: String, val text: String = label, val back: Int = 0,
@@ -1523,6 +1637,36 @@ internal class Keypad(compact: Boolean = false, floating: Boolean = false) : JPa
             add(PhysicalKey("Enter", Ink.Neon, Ink.NeonDim, Color.WHITE, size) { KeypadHub.calculate() }.apply { toolTipText = "calculate (Ctrl+Enter)" })
             preferredSize = Dimension(300, keyHeight)
         }
+        // Fraction boxes: 35 characters each; they widen and heighten with the window.
+        if (floating) {
+            numerator.addFocusListener(object : java.awt.event.FocusAdapter() { override fun focusGained(e: java.awt.event.FocusEvent) { lastFraction = numerator } })
+            denominator.addFocusListener(object : java.awt.event.FocusAdapter() { override fun focusGained(e: java.awt.event.FocusEvent) { lastFraction = denominator } })
+            fun gbc(x: Int, y: Int, wx: Double = 0.0, wy: Double = 0.0, w: Int = 1) = GridBagConstraints().apply {
+                gridx = x; gridy = y; gridwidth = w; weightx = wx; weighty = wy; insets = Insets(3, 3, 3, 3)
+                fill = if (wx > 0) GridBagConstraints.BOTH else GridBagConstraints.NONE; anchor = GridBagConstraints.WEST
+            }
+            fun boxed(t: JTextArea) = JScrollPane(t).apply { verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED; horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER; minimumSize = Dimension(200, 44); preferredSize = Dimension(360, 48) }
+            fraction.add(JLabel("Type a fraction").apply { font = font.deriveFont(Font.BOLD); foreground = Ink.Muted }, gbc(0, 0, w = 2))
+            fraction.add(JLabel("Numerator"), gbc(0, 1))
+            fraction.add(boxed(numerator), gbc(1, 1, 1.0, 1.0))
+            fraction.add(JSeparator().apply { foreground = Ink.Chalk }, GridBagConstraints().apply { gridx = 1; gridy = 2; fill = GridBagConstraints.HORIZONTAL; weightx = 1.0; insets = Insets(0, 3, 0, 3) })
+            fraction.add(JLabel("Denominator"), gbc(0, 3))
+            fraction.add(boxed(denominator), gbc(1, 3, 1.0, 1.0))
+            fraction.add(JPanel(java.awt.GridLayout(1, 0, 6, 0)).apply {
+                isOpaque = false
+                add(PillButton("Insert", primary = true, small = true) { fractionText()?.let { KeypadHub.insertMain(it) } })
+                add(PillButton("📋 Copy", small = true) { fractionText()?.let { copyText(it) } })
+                add(PillButton("📥 Paste", small = true) { lastFraction.requestFocusInWindow(); lastFraction.paste() })
+                add(PillButton("Close", small = true) { fraction.isVisible = false; this@Keypad.revalidate() })
+            }, gbc(0, 4, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
+        }
+        val extras = JPanel(java.awt.GridLayout(2, 2, 6, 6)).apply {
+            isOpaque = false
+            add(PillButton("½ Type a fraction", small = true) { KeypadHub.typeFraction() }.apply { toolTipText = "Type a numerator and a denominator in big boxes" })
+            add(PillButton("📚 Paste a Formula", small = true) { KeypadHub.pasteFormula() }.apply { toolTipText = "Pick a formula and paste it at the cursor" })
+            add(PillButton("Fraction to Decimal", small = true) { KeypadHub.convert(true) }.apply { toolTipText = "Change the selected fraction (or the whole box) to a decimal" })
+            add(PillButton("Decimal to Fraction", small = true) { KeypadHub.convert(false) }.apply { toolTipText = "Change the selected decimal (or the whole box) to a fraction" })
+        }
         add(JPanel(BorderLayout(0, 6)).apply {
             isOpaque = false
             add(JPanel(BorderLayout()).apply {
@@ -1530,7 +1674,12 @@ internal class Keypad(compact: Boolean = false, floating: Boolean = false) : JPa
                 add(JLabel("Math keyboard").apply { font = font.deriveFont(Font.BOLD); foreground = Ink.Muted }, BorderLayout.WEST)
                 add(popToggle, BorderLayout.EAST)
             }, BorderLayout.NORTH)
-            add(tabs, BorderLayout.CENTER)
+            add(JPanel(BorderLayout(0, 6)).apply {
+                isOpaque = false
+                add(fraction, BorderLayout.NORTH)
+                add(extras, BorderLayout.CENTER)
+                add(tabs, BorderLayout.SOUTH)
+            }, BorderLayout.CENTER)
         }, BorderLayout.NORTH)
         add(body, BorderLayout.CENTER)
         add(bottom, BorderLayout.SOUTH)
@@ -1747,3 +1896,12 @@ internal fun pasteText(box: javax.swing.text.JTextComponent) {
     box.requestFocusInWindow()
     box.paste()
 }
+
+/** Every step of a worked problem as plain text, ready to paste. */
+internal fun stepsText(problem: String, w: Work): String = buildString {
+    if (problem.isNotBlank()) append("Problem: ").append(problem.trim()).append("\n\n")
+    w.lines.forEachIndexed { i, line -> append(i + 1).append(". ").append(line).append("\n") }
+    append("\nAnswer: ").append(w.result)
+}
+internal fun copyAnswer(w: Work) = copyText(w.result)
+internal fun copySteps(problem: String, w: Work) = copyText(stepsText(problem, w))

@@ -210,6 +210,8 @@ internal class TutorScreen(
             add(PillButton("✔ Verify Solution", small = true) { verify() })
             add(PillButton("📈 Show Graph", small = true) { openGraph(listOf(graphExpr())) })
             add(PillButton("🗒 Explain Steps", small = true) { lastWork?.let { showStepByStep(owner(), "Explain steps", problem.text, it) } })
+            add(PillButton("📋 Copy Answer", small = true) { lastWork?.let { copyAnswer(it) } })
+            add(PillButton("📋 Copy All Steps", small = true) { lastWork?.let { copySteps(problem.text, it) } })
             add(PillButton("⬇ Save / Print", small = true) { save() })
             add(verdict)
         }

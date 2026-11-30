@@ -4,15 +4,23 @@ import kotlin.math.*
 
 const val COLLEGE_PROBLEMS_PER_COURSE = 800
 
-data class CollegeProblem(val prompt: String, val solve: () -> Work)
+data class CollegeProblem(val prompt: String, val topic: String = "", val solve: () -> Work)
 
 class CollegeCourse(val name: String, val family: String, private val make: (Int, Int) -> CollegeProblem) {
+    /** Problem types: the original challenge first, then the course's other formulas. */
+    val kinds: Int get() = 1 + COLLEGE_KINDS[name].orEmpty().size
+
     fun problem(number: Int): CollegeProblem {
         require(number in 1..COLLEGE_PROBLEMS_PER_COURSE)
         val offset = number - 1
-        val a = offset / 20 + 2
-        val b = offset % 20 + 2
-        return make(a, b)
+        val extra = COLLEGE_KINDS[name].orEmpty()
+        val kind = offset % kinds
+        val round = offset / kinds
+        if (kind == 0) {
+            val p = make(round / 20 + 2, round % 20 + 2)
+            return CollegeProblem(p.prompt, family, p.solve)
+        }
+        return extra[kind - 1].gen(round)
     }
 }
 

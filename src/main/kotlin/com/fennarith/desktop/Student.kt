@@ -345,14 +345,16 @@ class NextStepHelper(
                 addActionListener { work?.let { showStepByStep(owner(), "All steps", label, it) } }
             }
             val restart = JButton("Start over").apply { addActionListener { shown = 0; reveal() } }
+            val copyA = JButton("Copy Answer").apply { addActionListener { work?.let { copyAnswer(it) } } }
+            val copyS = JButton("Copy All Steps").apply { addActionListener { work?.let { copySteps(label, it) } } }
             d.contentPane.add(JPanel(BorderLayout(0, 8)).apply {
                 border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
                 add(JPanel(BorderLayout(0, 6)).apply { add(JLabel("Which screen do you need help with?").apply { font = font.deriveFont(Font.BOLD, 15f) }, BorderLayout.NORTH); add(chooser, BorderLayout.CENTER); add(counter, BorderLayout.SOUTH) }, BorderLayout.NORTH)
                 add(JScrollPane(text).apply { verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS }, BorderLayout.CENTER)
-                add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { add(restart); add(all); add(nextButton) }, BorderLayout.SOUTH)
+                add(JPanel(java.awt.GridLayout(2, 3, 6, 6)).apply { add(copyA); add(copyS); add(restart); add(all); add(JLabel()); add(nextButton) }, BorderLayout.SOUTH)
             })
             d.rootPane.defaultButton = nextButton
-            d.setSize(640, 500)
+            d.setSize(660, 540)
             val o = owner()
             d.setLocation(o.x + o.width - d.width - 30, o.y + 120)
             dialog = d

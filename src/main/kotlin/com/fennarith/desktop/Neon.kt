@@ -36,7 +36,7 @@ internal class NeonKey(label: String, private val color: Color, size: Float, tip
         font = font.deriveFont(Font.BOLD, if (label.length > 4) size * 0.8f else size)
         toolTipText = tip
         getAccessibleContext().accessibleName = tip
-        preferredSize = Dimension(64, 48)
+        preferredSize = Dimension(56, 34)
         addActionListener { onClick() }
     }
 
@@ -56,17 +56,21 @@ internal class NeonKey(label: String, private val color: Color, size: Float, tip
 }
 
 /** A labelled group of neon keys: MATRICES, CALCULUS, GREEK, ADVANCED. */
-internal class NeonSection(title: String, content: JComponent, extra: JComponent? = null) : JPanel(BorderLayout(0, 6)) {
+internal class NeonSection(title: String, content: JComponent, extra: JComponent? = null, inline: Boolean = false) : JPanel(BorderLayout(8, 4)) {
     init {
         isOpaque = false
-        border = BorderFactory.createEmptyBorder(8, 10, 10, 10)
-        add(JPanel(BorderLayout()).apply {
+        border = BorderFactory.createEmptyBorder(4, 8, 6, 8)
+        if (inline) {
+            // Title beside the keys: saves a line of height on small screens.
+            add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, font.size2D * 0.9f); preferredSize = Dimension(86, 20) }, BorderLayout.WEST)
+            add(content, BorderLayout.CENTER)
+        } else add(JPanel(BorderLayout()).apply {
             isOpaque = false
             add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, font.size2D * 1.05f) }, BorderLayout.WEST)
             // Buttons go on their own line, so a narrow window never overlaps them with the title.
             extra?.let { add(it, BorderLayout.SOUTH) }
         }, BorderLayout.NORTH)
-        add(content, BorderLayout.CENTER)
+        if (!inline) add(content, BorderLayout.CENTER)
     }
 
     override fun paintComponent(g: Graphics) {
@@ -171,12 +175,16 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
             addActionListener { KeypadHub.popOut() }
         }
 
-        fun section(s: JComponent) { s.alignmentX = 0f; add(s); add(Box.createVerticalStrut(8)) }
-        section(NeonSection("MATRICES", matrices))
-        section(NeonSection("CALCULUS", calculus))
-        section(NeonSection("GREEK", greek))
-        section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(300, if (compact) 250 else 290) },
-            JPanel(FlowLayout(FlowLayout.LEADING, 6, 4)).apply { isOpaque = false; add(moreButton); add(popOut) }))
+        fun section(s: JComponent) { s.alignmentX = 0f; add(s); add(Box.createVerticalStrut(3)) }
+        section(NeonSection("MATRICES", matrices, inline = compact))
+        section(NeonSection("CALCULUS", calculus, inline = compact))
+        section(NeonSection("GREEK", greek, inline = compact))
+        section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(300, if (compact) 150 else 220) },
+            JPanel(GridLayout(2, 2, 6, 4)).apply {
+                isOpaque = false; add(moreButton); add(popOut)
+                add(PillButton("½ Type a fraction", small = true) { KeypadHub.typeFraction() })
+                add(PillButton("📚 Paste a Formula", small = true) { KeypadHub.pasteFormula() })
+            }))
         section(more)
     }
 }
