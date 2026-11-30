@@ -63,7 +63,8 @@ internal class NeonSection(title: String, content: JComponent, extra: JComponent
         add(JPanel(BorderLayout()).apply {
             isOpaque = false
             add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, font.size2D * 1.05f) }, BorderLayout.WEST)
-            extra?.let { add(it, BorderLayout.EAST) }
+            // Buttons go on their own line, so a narrow window never overlaps them with the title.
+            extra?.let { add(it, BorderLayout.SOUTH) }
         }, BorderLayout.NORTH)
         add(content, BorderLayout.CENTER)
     }
@@ -175,7 +176,7 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
         section(NeonSection("CALCULUS", calculus))
         section(NeonSection("GREEK", greek))
         section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(300, if (compact) 250 else 290) },
-            JPanel(FlowLayout(FlowLayout.TRAILING, 6, 0)).apply { isOpaque = false; add(moreButton); add(popOut) }))
+            JPanel(FlowLayout(FlowLayout.LEADING, 6, 4)).apply { isOpaque = false; add(moreButton); add(popOut) }))
         section(more)
     }
 }

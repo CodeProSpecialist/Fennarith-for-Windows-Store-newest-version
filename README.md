@@ -22,7 +22,7 @@ answers. These exercises cover selected methods within each course.
 
 ## Screenshots
 
-Fennarith opens in a 1280 × 720 window (smaller screens get 96% of the space).
+Fennarith opens in a 1024 × 768 window (smaller screens get 96% of the space).
 
 **Calculator** — equation solver, fraction entry, conversions, quick operations, memory A/B/C and a keypad with MC/MR/M+/M−
 ![Calculator](docs/screenshots/calculator.png)
@@ -52,6 +52,9 @@ reveals the solution to the problem you are working on one step at a time, so yo
 
 **Settings** — Microsoft Store license, Restore purchase, Check for updates, decimal places and About
 ![Settings](docs/screenshots/settings.png)
+
+Fennarith for Windows has no ads and no Google AdMob code. It is a 30-day free
+trial; after that it must be purchased from the Microsoft Store.
 
 ## Homework features (Solve tab)
 

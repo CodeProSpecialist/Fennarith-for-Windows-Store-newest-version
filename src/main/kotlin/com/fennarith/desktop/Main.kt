@@ -75,8 +75,8 @@ private class Desktop(private val store: StoreAccess) {
         val usable = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
         frame.minimumSize = Dimension(minOf(720, usable.width), minOf(500, usable.height))
         // Fill most of the screen: 95% on small displays such as 1024 × 768, capped on large ones.
-        // A 1280 × 720 window by default; on smaller screens, 96% of the usable area.
-        frame.size = Dimension(minOf(1280, (usable.width * 0.96).toInt()), minOf(720, (usable.height * 0.96).toInt()))
+        // A 1024 × 768 window by default; on smaller screens, 96% of the usable area.
+        frame.size = Dimension(minOf(1024, (usable.width * 0.96).toInt()), minOf(768, (usable.height * 0.96).toInt()))
         frame.setLocation(usable.x + (usable.width - frame.width) / 2,
             usable.y + (usable.height - frame.height) / 2)
         // Pages keep their old positions (0-5) so every jump between them still works;
@@ -909,7 +909,7 @@ bought it? Use Restore purchase in Settings.</p>
 
 <h3>Questions or support</h3>
 <p>davidroark.softwarehelpdesk@outlook.com<br>
-Privacy policy: <a href="https://codeprospecialist.github.io/fennarith/privacy.html">codeprospecialist.github.io/fennarith/privacy.html</a></p>
+Privacy policy: <a href="https://codeprospecialist.github.io/fennarith-windows/privacy.html">codeprospecialist.github.io/fennarith-windows/privacy.html</a></p>
 """
 
 private fun compute(
@@ -956,9 +956,9 @@ internal fun outputArea() = JTextArea().apply {
 
 /** Screen size class: 1024 × 768 and similar get a tighter layout. */
 internal object Screen {
-    /** The window is at most 720 pixels tall, so the compact layout always applies at that height or less. */
+    /** The window is at most 768 pixels tall, so the compact layout always applies at that height or less. */
     val small: Boolean = try {
-        minOf(720, (GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height * 0.96).toInt()) < 900
+        minOf(768, (GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height * 0.96).toInt()) < 900
     } catch (e: Exception) { true }
 }
 
