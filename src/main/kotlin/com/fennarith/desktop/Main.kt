@@ -810,7 +810,7 @@ private class Desktop(private val store: StoreAccess) {
             }
             add(row(JLabel("Decimal places on the Calculator page:"), places).apply { alignmentX = 0f })
             section("About Fennarith")
-            add(JLabel("Version, privacy, open-source licences and support.").apply { alignmentX = 0f })
+            add(JLabel("Privacy, open-source licences and support.").apply { alignmentX = 0f })
             add(row(about).apply { alignmentX = 0f })
             add(Box.createVerticalGlue())
         }
