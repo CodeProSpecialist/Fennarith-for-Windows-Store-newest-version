@@ -160,7 +160,12 @@ fun explainIntegral(src: String): Work {
             result = "∫ = ${fmtPoly(q.toList().trimmed())} + C",
         )
     }
-    easyAntiderivative(n)?.let { return it }
+    val (k, core) = peelConstant(n)
+    easyAntiderivative(core, k)?.let { work ->
+        if (k == 1.0) return work
+        val note = "Pull the constant factor ${prettyNum(k)} outside the integral, integrate what is left, then multiply back."
+        return work.copy(lines = listOf(note) + work.lines)
+    }
     return Work(
         title = "Indefinite integral",
         lines = listOf(
@@ -177,12 +182,34 @@ private fun linearCoeff(n: Node): Pair<Double, Double>? {
     return (p.getOrElse(1) { 0.0 }) to (p.getOrElse(0) { 0.0 })
 }
 
-private fun easyAntiderivative(n: Node): Work? {
+/**
+ * Splits a constant factor off a product, quotient or negation so that
+ * k·sin(3x), cos(x)·2, -exp(x) and sin(x)/4 reach the standard patterns.
+ */
+private fun peelConstant(n: Node): Pair<Double, Node> {
+    when (n) {
+        is Node.Neg -> peelConstant(n.a).let { (k, c) -> return -k to c }
+        is Node.Bin -> when (n.op) {
+            BinOp.MUL -> {
+                constOf(n.l)?.takeIf { it.isFinite() && it != 0.0 }?.let { k -> peelConstant(n.r).let { (j, c) -> return k * j to c } }
+                constOf(n.r)?.takeIf { it.isFinite() && it != 0.0 }?.let { k -> peelConstant(n.l).let { (j, c) -> return k * j to c } }
+            }
+            BinOp.DIV -> constOf(n.r)?.takeIf { it.isFinite() && it != 0.0 }?.let { k ->
+                peelConstant(n.l).let { (j, c) -> return j / k to c }
+            }
+            else -> {}
+        }
+        else -> {}
+    }
+    return 1.0 to n
+}
+
+private fun easyAntiderivative(n: Node, k: Double = 1.0): Work? {
     if (n is Node.Call && n.args.size == 1 && n.n in setOf("sin", "cos", "exp")) {
         val (m, b) = linearCoeff(n.args[0]) ?: return null
         if (abs(m) < 1e-12) return null
         val inside = fmt(n.args[0])
-        val factor = prettyNum(1 / m)
+        val factor = prettyNum(k / m)
         return when (n.n) {
             "sin" -> Work(
                 "Indefinite integral",
@@ -191,7 +218,7 @@ private fun easyAntiderivative(n: Node): Work? {
                     "The derivative of cos is −sin, so sin reverses to −cos.",
                     "The inside moves ${prettyNum(m)} times as fast as x, so divide by that factor. That is the substitution u = $inside.",
                 ),
-                "∫ = ${prettyNum(-1 / m)}·cos($inside) + C",
+                "∫ = ${prettyNum(-k / m)}·cos($inside) + C",
             )
             "cos" -> Work(
                 "Indefinite integral",
@@ -211,12 +238,12 @@ private fun easyAntiderivative(n: Node): Work? {
     }
     // 1/(mx+b)
     if (n is Node.Bin && n.op == BinOp.DIV && constOf(n.l) != null) {
-        val k = constOf(n.l)!!
+        val top = constOf(n.l)!! * k
         val lin = linearCoeff(n.r)
         if (lin != null && abs(lin.first) > 1e-12) {
             val (m, b) = lin
             val inner = if (abs(b) < 1e-12 && abs(m - 1.0) < 1e-12) "x" else fmt(n.r)
-            val coef = prettyNum(k / m)
+            val coef = prettyNum(top / m)
             return Work(
                 "Indefinite integral",
                 listOf(
@@ -235,7 +262,7 @@ private fun easyAntiderivative(n: Node): Work? {
             return Work(
                 "Indefinite integral",
                 listOf("∫ e^(${fmt(n.r)}) dx.", "Base e is its own derivative. Divide by the slope of the exponent."),
-                "∫ = ${prettyNum(1 / lin.first)}·e^(${fmt(n.r)}) + C",
+                "∫ = ${prettyNum(k / lin.first)}·e^(${fmt(n.r)}) + C",
             )
         }
     }
