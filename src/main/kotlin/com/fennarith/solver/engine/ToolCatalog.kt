@@ -22,6 +22,24 @@ private fun d(list: List<String>, i: Int): Double {
 
 val TOOLS: List<Tool> = listOf(
     Tool(
+        "binomial", "Exact binomial coefficient", "Discrete mathematics",
+        "Count k-element subsets of an n-element set.",
+        listOf(Tool.Field("n", "100"), Tool.Field("k", "50")),
+    ) { f, _ -> binomialWork(n(f, 0), n(f, 1)) },
+
+    Tool(
+        "modular-power", "Modular power", "Number theory",
+        "Compute a power modulo a positive integer.",
+        listOf(Tool.Field("Base", "17"), Tool.Field("Exponent", "10001"), Tool.Field("Modulus", "1009")),
+    ) { f, _ -> modularPowerWork(n(f, 0), n(f, 1), n(f, 2)) },
+
+    Tool(
+        "exact-det", "Exact integer determinant", "Linear algebra",
+        "Compute the determinant of a square integer matrix.",
+        listOf(Tool.Field("Matrix rows", "0 2 1\n3 1 0\n1 0 4", multiline = true)),
+    ) { f, _ -> integerDeterminantWork(n(f, 0)) },
+
+    Tool(
         "dec2frac", "Decimal to fraction", "Numbers",
         "Turns a decimal into a reduced fraction, repeating decimals included.",
         listOf(Tool.Field("Decimal", "0.1(6)")),
