@@ -26,9 +26,9 @@ jobs:
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          test "$(gh repo view --json visibility --jq .visibility)" = PRIVATE
+          test "$(gh repo view "$GH_REPO" --json visibility --jq .visibility)" = PRIVATE
           echo '5b2bdc5a660862c5a06cbb6e45a601611356b018548f6827f8a2fe009bcfbd94  installer/Fennarith-1.0.0.msi' | sha256sum -c -
-          gh release create windows-v1.0.0-build.46344219152 installer/Fennarith-1.0.0.msi \
+          gh release create -R "$GH_REPO" windows-v1.0.0-build.46344219152 installer/Fennarith-1.0.0.msi \
             --target 34ace8ef47bb2e4e3d3ab669afc44b439f3ff1f1 --prerelease \
             --title 'Fennarith for Windows 1.0.0 (unsigned build)' \
             --notes 'Unsigned x64 MSI from build 46344219152. Includes the College Math tab and passed silent installation and removal checks. Microsoft Store submission requires signing.'
