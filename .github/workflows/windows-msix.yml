@@ -7,10 +7,12 @@ name: Build Windows MSIX (Microsoft Store)
 #
 # Identity, from Partner Center > Product management > Product identity, set
 # once under Settings > Secrets and variables > Actions > Variables:
-#   FENNARITH_IDENTITY_NAME       Package/Identity/Name, e.g. DavidRoark.Fennarith...
-#   FENNARITH_PUBLISHER           Package/Identity/Publisher (CN=...); defaults to
-#                                 the account's publisher, shared with Duskarith
-#   FENNARITH_PUBLISHER_DISPLAY   Package/Properties/PublisherDisplayName (David Roark)
+# Defaults are Fennarith's Partner Center identity:
+#   Name                  DavidRoark.FennarithAlgebraSolverPro
+#   Publisher             CN=28C55DE4-AEDA-474C-8D0D-12391530CEC3
+#   PublisherDisplayName  David Roark
+# Optional repo variables FENNARITH_IDENTITY_NAME, FENNARITH_PUBLISHER and
+# FENNARITH_PUBLISHER_DISPLAY override them.
 
 on:
   push:
@@ -43,11 +45,8 @@ jobs:
       - name: Check the Store identity
         shell: pwsh
         run: |
-          $name = $env:NAME_FROM_PARTNER_CENTER
-          if (-not $name) {
-            $name = "DavidRoark.FennarithAlgebraSolverPro"
-            Write-Host "::warning::FENNARITH_IDENTITY_NAME is not set, so a placeholder package name is used. Set it from Partner Center before uploading this MSIX, or the Store will reject it."
-          }
+          # Fennarith's identity from Partner Center; a repo variable can override it.
+          $name = if ($env:NAME_FROM_PARTNER_CENTER) { $env:NAME_FROM_PARTNER_CENTER } else { "DavidRoark.FennarithAlgebraSolverPro" }
           "IDENTITY_NAME=$name" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Test and build the MSIX
         shell: pwsh

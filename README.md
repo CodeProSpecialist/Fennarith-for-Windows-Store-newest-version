@@ -120,10 +120,11 @@ The equivalent macOS or Linux commands are `./gradlew test` and `./gradlew run`.
 **GitHub builds both installers.** Every push to main runs *Build Windows MSI*
 and *Build Windows MSIX (Microsoft Store)*; download them from the run's
 Artifacts. The MSIX is unsigned on purpose: Microsoft signs it when you submit
-it. Set the repo variable `FENNARITH_IDENTITY_NAME` (Settings > Secrets and
-variables > Actions > Variables) to the Package/Identity/Name from Partner
-Center; run the MSIX workflow by hand to choose the version (first upload:
-1.0.0.0).
+it. It uses Fennarith's Partner Center identity (Name
+`DavidRoark.FennarithAlgebraSolverPro`, Publisher
+`CN=28C55DE4-AEDA-474C-8D0D-12391530CEC3`, David Roark), also saved in
+`packaging\msix\store-identity.txt`. Run the MSIX workflow by hand to choose
+the version: the first upload is 1.0.0.0, and each later upload must be higher.
 
 **For the free trial, submit the MSIX build:** run `.\packaging\build-msix.ps1`
 (JDK 21 and the Windows 11 SDK 10.0.26100.0) and upload `build\Fennarith.msix`
