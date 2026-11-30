@@ -73,6 +73,9 @@ internal class NeonSection(title: String, content: JComponent, extra: JComponent
         if (!inline) add(content, BorderLayout.CENTER)
     }
 
+    // Never stretch taller than needed: on a big window the keys keep their size.
+    override fun getMaximumSize(): Dimension = Dimension(Int.MAX_VALUE, preferredSize.height)
+
     override fun paintComponent(g: Graphics) {
         val g2 = antialias(g)
         g2.color = Neon.Section
@@ -91,6 +94,22 @@ internal class NeonSection(title: String, content: JComponent, extra: JComponent
  */
 internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel() {
     private val helper = Keypad(compact = true, floating = true)   // reuses insert / move / backspace / clear
+    private lateinit var morePanel: JPanel
+    private lateinit var moreToggle: JButton
+    private var userChose = false
+
+    /** Shows every key when the window has room for them, so no keyboard space sits empty. */
+    fun fitTo(available: Int) {
+        if (userChose || !::morePanel.isInitialized) return
+        val shown = morePanel.isVisible
+        val base = preferredSize.height - (if (shown) morePanel.preferredSize.height + 3 else 0)
+        val want = available - 4 >= base + morePanel.preferredSize.height + 3
+        if (want != shown) {
+            morePanel.isVisible = want
+            moreToggle.text = if (want) "Fewer keys ▴" else "More keys ▾"
+            revalidate(); repaint()
+        }
+    }
 
     init {
         isOpaque = false
@@ -154,6 +173,7 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
             border = BorderFactory.createEmptyBorder(6, 14, 6, 14)
             toolTipText = "Every key: the nine-pad keyboard with trig, calculus tools, constants and units"
             addActionListener {
+                userChose = true
                 more.isVisible = !more.isVisible
                 text = if (more.isVisible) "Fewer keys ▴" else "More keys ▾"
                 this@NeonKeypad.revalidate()
@@ -175,6 +195,7 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
             addActionListener { KeypadHub.popOut() }
         }
 
+        morePanel = more; moreToggle = moreButton
         fun section(s: JComponent) { s.alignmentX = 0f; add(s); add(Box.createVerticalStrut(3)) }
         section(NeonSection("MATRICES", matrices, inline = compact))
         section(NeonSection("CALCULUS", calculus, inline = compact))

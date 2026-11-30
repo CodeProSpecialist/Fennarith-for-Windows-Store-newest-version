@@ -402,6 +402,7 @@ private class Desktop(private val store: StoreAccess) {
             add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 0)).apply { isOpaque = false; add(smaller); add(bigger); add(printIt) }, BorderLayout.EAST)
         }
         timer.start()
+        val neonPad = NeonKeypad(Screen.small, Keypad(compact = true, embedded = true))
         val right = JPanel(BorderLayout(0, 6)).apply {
             background = Neon.Night
             border = BorderFactory.createEmptyBorder(8, 10, 8, 10)
@@ -427,10 +428,17 @@ private class Desktop(private val store: StoreAccess) {
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
             }, BorderLayout.NORTH)
-            add(NeonKeypad(Screen.small, Keypad(compact = true)), BorderLayout.CENTER)
+            add(neonPad, BorderLayout.CENTER)
         }
         // The whole input side scrolls too, so nothing is ever out of reach on a small screen.
         val rightScroll = JScrollPane(WidthTracking(right).apply { background = Neon.Night }).apply {
+            viewport.addComponentListener(object : java.awt.event.ComponentAdapter() {
+                override fun componentResized(e: java.awt.event.ComponentEvent) {
+                    // Room to spare: grow the keyboard with every key rather than leave empty space.
+                    val spare = viewport.extentSize.height - (right.preferredSize.height - neonPad.preferredSize.height)
+                    SwingUtilities.invokeLater { neonPad.fitTo(spare); System.getProperty("fennarith.debug")?.let { println("FIT spare=$spare neon=${neonPad.preferredSize.height}") } }
+                }
+            })
             viewport.background = Neon.Night
             verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
@@ -1435,7 +1443,7 @@ internal object KeypadHub {
  * of a scientific calculator: f(x), calculus tools, constants and units.
  * Keys type into the box last clicked and never take focus.
  */
-internal class Keypad(compact: Boolean = false, private val floating: Boolean = false) : JPanel(BorderLayout(0, 6)) {
+internal class Keypad(compact: Boolean = false, private val floating: Boolean = false, private val embedded: Boolean = false) : JPanel(BorderLayout(0, 6)) {
     private fun fractionBox() = JTextArea(1, 18).apply {
         lineWrap = true
         font = font.deriveFont(20f)
@@ -1667,7 +1675,11 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             add(PillButton("Fraction to Decimal", small = true) { KeypadHub.convert(true) }.apply { toolTipText = "Change the selected fraction (or the whole box) to a decimal" })
             add(PillButton("Decimal to Fraction", small = true) { KeypadHub.convert(false) }.apply { toolTipText = "Change the selected decimal (or the whole box) to a fraction" })
         }
-        add(JPanel(BorderLayout(0, 6)).apply {
+        if (embedded) {
+            // Inside the Solve calculator: just the pads; the calculator already has the other rows.
+            add(tabs, BorderLayout.NORTH)
+            add(body, BorderLayout.CENTER)
+        } else add(JPanel(BorderLayout(0, 6)).apply {
             isOpaque = false
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
@@ -1681,8 +1693,10 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 add(tabs, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }, BorderLayout.NORTH)
-        add(body, BorderLayout.CENTER)
-        add(bottom, BorderLayout.SOUTH)
+        if (!embedded) {
+            add(body, BorderLayout.CENTER)
+            add(bottom, BorderLayout.SOUTH)
+        }
         if (!floating) KeypadHub.docked += this
     }
 
