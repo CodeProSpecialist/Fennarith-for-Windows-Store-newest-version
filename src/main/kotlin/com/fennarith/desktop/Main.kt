@@ -147,6 +147,13 @@ private class Desktop(private val store: StoreAccess) {
     }
     private val actionRow = JPanel(java.awt.GridLayout(1, 0, 8, 0)).apply { isOpaque = false }
     private var running = false
+    private var feedScale = 1f
+    private val problemNo = JTextField("1", 4).apply {
+        font = font.deriveFont(Font.BOLD, 18f)
+        horizontalAlignment = JTextField.CENTER
+        toolTipText = "Your textbook or worksheet problem number. It goes up by one after each problem."
+    }
+    private val studyLabel = JLabel(" ").apply { font = font.deriveFont(Font.BOLD); foreground = Ink.Neon }
 
     private fun desk(): JPanel {
         source.text = ""
@@ -165,8 +172,10 @@ private class Desktop(private val store: StoreAccess) {
             override fun removeUpdate(e: javax.swing.event.DocumentEvent) = typed()
             override fun changedUpdate(e: javax.swing.event.DocumentEvent) = typed()
         })
-        val shortcut = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK)
-        source.inputMap.put(shortcut, "calculate")
+        // Enter solves, the way a calculator does; Shift+Enter starts a new line.
+        source.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, 0), "calculate")
+        source.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.SHIFT_DOWN_MASK), "insert-break")
+        source.inputMap.put(KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK), "calculate")
         source.actionMap.put("calculate", object : AbstractAction() {
             override fun actionPerformed(event: ActionEvent) = deskCalculate()
         })
@@ -174,7 +183,32 @@ private class Desktop(private val store: StoreAccess) {
         KeypadHub.setAction = { a -> tabs.selectedIndex = 0; runEntry(a) }
 
         val angleToggle = SegmentToggle(listOf("RAD", "DEG")) { i -> angle.selectedIndex = i; typed() }
-        val clearAll = LinkButton("Clear history") { feed.entries.clear(); rebuildFeed() }
+        val clearAll = LinkButton("Clear history") {
+            if (feed.entries.isEmpty() || JOptionPane.showConfirmDialog(frame, "Remove every problem from the list?", "Clear history",
+                    JOptionPane.OK_CANCEL_OPTION) == JOptionPane.OK_OPTION) {
+                feed.entries.clear(); saveHistory(); rebuildFeed()
+            }
+        }
+        val timer = StudyTimer({ frame }, studyLabel) { feed.entries.count { it.work != null } }
+        val pause = PillButton("Pause", small = true) {}.also { b ->
+            b.addActionListener { b.text = if (timer.toggle()) "Pause" else "Resume" }
+            b.toolTipText = "Pause or resume the study clock"
+        }
+        val smaller = PillButton("A−", small = true) { feedScale = maxOf(0.8f, feedScale - 0.1f); rebuildFeed() }.apply { toolTipText = "Smaller answer text" }
+        val bigger = PillButton("A+", small = true) { feedScale = minOf(1.8f, feedScale + 0.1f); rebuildFeed() }.apply { toolTipText = "Bigger answer text" }
+        val printIt = PillButton("Save / Print homework", small = true) { exportHomework() }.apply {
+            toolTipText = "Make a printable page of every problem, answer and step"
+        }
+        val help = PillButton("How do I type this?", small = true) {
+            JOptionPane.showMessageDialog(frame, TYPING_HELP, "How to type a problem", JOptionPane.INFORMATION_MESSAGE)
+        }
+        val studyBar = JPanel(BorderLayout(8, 0)).apply {
+            background = Ink.Desk
+            border = BorderFactory.createEmptyBorder(6, 12, 6, 12)
+            add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply { isOpaque = false; add(studyLabel); add(pause) }, BorderLayout.WEST)
+            add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 0)).apply { isOpaque = false; add(smaller); add(bigger); add(printIt) }, BorderLayout.EAST)
+        }
+        timer.start()
         val right = JPanel(BorderLayout(0, 6)).apply {
             background = Ink.Void
             border = BorderFactory.createEmptyBorder(8, 10, 8, 10)
@@ -182,13 +216,21 @@ private class Desktop(private val store: StoreAccess) {
                 isOpaque = false
                 add(JPanel(BorderLayout()).apply {
                     isOpaque = false
-                    add(heading("Type a problem").apply { labelFor = source }, BorderLayout.WEST)
+                    add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
+                        isOpaque = false
+                        add(heading("Problem #").apply { labelFor = problemNo })
+                        add(problemNo)
+                    }, BorderLayout.WEST)
                     add(angleToggle, BorderLayout.EAST)
                 }, BorderLayout.NORTH)
                 add(editor, BorderLayout.CENTER)
                 add(JPanel(BorderLayout(0, 4)).apply {
                     isOpaque = false
-                    add(preview, BorderLayout.NORTH)
+                    add(JPanel(BorderLayout()).apply {
+                        isOpaque = false
+                        add(preview, BorderLayout.CENTER)
+                        add(help, BorderLayout.EAST)
+                    }, BorderLayout.NORTH)
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
             }, BorderLayout.NORTH)
@@ -205,9 +247,11 @@ private class Desktop(private val store: StoreAccess) {
         }
         val left = JPanel(BorderLayout()).apply {
             background = Ink.Desk
+            add(studyBar, BorderLayout.NORTH)
             add(feedScroll, BorderLayout.CENTER)
             add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { background = Ink.Desk; add(clearAll) }, BorderLayout.SOUTH)
         }
+        loadHistory()
         rebuildFeed()
         typed()
         // Like Android on a tablet: the worked feed on the left, input and keypad on the right.
@@ -246,20 +290,24 @@ private class Desktop(private val store: StoreAccess) {
         if (src.isEmpty() || running) return
         running = true
         val mode = units
+        val number = problemNo.text.trim().let { if (it.isEmpty()) "" else "#$it" }
         object : SwingWorker<Work, Unit>() {
             override fun doInBackground() = runAction(a, src, mode)
             override fun done() {
                 running = false
                 val entry = try {
-                    FeedEntry(src, a, get(), null)
+                    FeedEntry(src, a, get(), null, number)
                 } catch (e: ExecutionException) {
-                    FeedEntry(src, a, null, (e.cause as? MathError)?.message ?: "I couldn't work that out.")
+                    FeedEntry(src, a, null, (e.cause as? MathError)?.message ?: "I couldn't work that out.", number)
                 } catch (e: InterruptedException) {
-                    FeedEntry(src, a, null, "The calculation was interrupted.")
+                    FeedEntry(src, a, null, "The calculation was interrupted.", number)
                 }
                 entry.work?.let { w -> KeypadHub.answer = w.result.substringAfterLast("=").substringAfterLast("≈").trim() }
                 feed.entries += entry
                 source.text = ""
+                // Move on to the next problem number: 14 becomes 15, 3a stays for the student to change.
+                problemNo.text.trim().toIntOrNull()?.let { problemNo.text = (it + 1).toString() }
+                saveHistory()
                 rebuildFeed()
                 SwingUtilities.invokeLater {
                     feed.scrollRectToVisible(Rectangle(0, feed.height - 1, 1, 1))
@@ -308,27 +356,28 @@ private class Desktop(private val store: StoreAccess) {
         fun line(c: JComponent) { c.alignmentX = 0f; card.add(c) }
         line(JPanel(BorderLayout()).apply {
             isOpaque = false
-            add(JLabel(e.work?.title ?: "Couldn't do that").apply {
+            add(JLabel((if (e.number.isNotEmpty()) e.number + "  ·  " else "") + (e.work?.title ?: "Couldn't do that")).apply {
                 foreground = if (e.error != null) Ink.Danger else Ink.Muted
                 font = font.deriveFont(Font.BOLD, font.size2D * 0.85f)
             }, BorderLayout.CENTER)
             add(JPanel(FlowLayout(FlowLayout.TRAILING, 2, 0)).apply {
                 isOpaque = false
                 add(IconLink("✎", "Edit this problem") { source.text = e.input; source.requestFocusInWindow() })
-                add(IconLink("✕", "Remove this line") { feed.entries.remove(e); rebuildFeed() })
+                add(IconLink("✕", "Remove this line") { feed.entries.remove(e); saveHistory(); rebuildFeed() })
             }, BorderLayout.EAST)
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         })
-        line(wrapText(e.input, Ink.Muted, 17f, Font.PLAIN))
+        val k = feedScale
+        line(wrapText(e.input, Ink.Muted, 17f * k, Font.PLAIN))
         line(Box.createVerticalStrut(4) as JComponent)
         if (e.error != null) {
-            line(wrapText(e.error, Ink.Danger, 17f, Font.PLAIN))
+            line(wrapText(e.error, Ink.Danger, 17f * k, Font.PLAIN))
         } else {
-            line(wrapText(e.work!!.result, Ink.Neon, 26f, Font.BOLD))
+            line(wrapText(e.work!!.result, Ink.Neon, 26f * k, Font.BOLD))
         }
         val work = e.work
         if (work != null && work.lines.isNotEmpty()) {
-            val steps = wrapText(work.lines.mapIndexed { i, s -> "${i + 1}.  $s" }.joinToString("\n\n"), Ink.Chalk, 16f, Font.PLAIN)
+            val steps = wrapText(work.lines.mapIndexed { i, s -> "${i + 1}.  $s" }.joinToString("\n\n"), Ink.Chalk, 16f * k, Font.PLAIN)
             steps.isVisible = e.stepsOpen
             steps.border = BorderFactory.createEmptyBorder(6, 4, 2, 4)
             lateinit var toggle: LinkButton
@@ -345,6 +394,10 @@ private class Desktop(private val store: StoreAccess) {
         line(JPanel(FlowLayout(FlowLayout.LEADING, 0, 6)).apply {
             isOpaque = false
             if (work != null) {
+                add(PillButton("✍ Copy to paper", primary = true, small = true) {
+                    showStepByStep(frame, e.number.ifEmpty { "Problem" }, e.input, work)
+                }.apply { toolTipText = "Show one step at a time in big text, to write down" })
+                add(Box.createHorizontalStrut(8))
                 add(PillButton("Use answer", small = true) {
                     source.text = work.result.substringAfter("= ").takeIf { !it.contains(" or ") } ?: e.input
                     source.requestFocusInWindow()
@@ -360,7 +413,68 @@ private class Desktop(private val store: StoreAccess) {
             }
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         })
+        if (work != null) {
+            val mine = JTextField(e.myAnswer, 14).apply {
+                font = font.deriveFont(16f)
+                toolTipText = "Type the answer you got on paper"
+            }
+            val verdict = JLabel(e.verdict?.second ?: " ").apply {
+                foreground = if (e.verdict?.first == true) Ink.Neon else Ink.Danger
+                font = font.deriveFont(Font.BOLD)
+            }
+            val check = {
+                e.myAnswer = mine.text
+                e.verdict = checkAnswer(e.action, work, mine.text)
+                verdict.text = e.verdict!!.second
+                verdict.foreground = if (e.verdict!!.first) Ink.Neon else Ink.Danger
+            }
+            mine.addActionListener { check() }
+            line(JPanel(BorderLayout(6, 0)).apply {
+                isOpaque = false
+                add(JLabel("My answer:"), BorderLayout.WEST)
+                add(mine, BorderLayout.CENTER)
+                add(PillButton("Check it", small = true) { check() }, BorderLayout.EAST)
+                maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+            })
+            line(verdict)
+        }
         return card
+    }
+
+    private fun saveHistory() = Homework.save(feed.entries.map { Triple(it.number, it.action, it.input) })
+
+    /** Brings back last session's problems, re-solved, so an interrupted night picks up where it stopped. */
+    private fun loadHistory() {
+        val saved = Homework.load()
+        if (saved.isEmpty()) return
+        object : SwingWorker<List<FeedEntry>, Unit>() {
+            override fun doInBackground() = saved.map { (n, a, p) ->
+                try { FeedEntry(p, a, runAction(a, p, units), null, n) }
+                catch (e: Exception) { FeedEntry(p, a, null, (e as? MathError)?.message ?: "I couldn't work that out.", n) }
+            }
+            override fun done() {
+                val restored = try { get() } catch (e: Exception) { return }
+                feed.entries.addAll(0, restored)
+                restored.lastOrNull()?.number?.removePrefix("#")?.toIntOrNull()?.let { problemNo.text = (it + 1).toString() }
+                rebuildFeed()
+            }
+        }.execute()
+    }
+
+    private fun exportHomework() {
+        if (feed.entries.isEmpty()) {
+            JOptionPane.showMessageDialog(frame, "Solve a problem first, then save or print your homework.")
+            return
+        }
+        try {
+            val file = Homework.export(feed.entries.map { Triple(it.number, it.input, it.work) })
+            val opened = try { java.awt.Desktop.getDesktop().open(file); true } catch (e: Exception) { false }
+            JOptionPane.showMessageDialog(frame,
+                "Saved your homework to:\n${file.absolutePath}" + if (opened) "\n\nIt's open in your browser: press Ctrl+P to print." else "",
+                "Homework saved", JOptionPane.INFORMATION_MESSAGE)
+        } catch (e: Exception) {
+            JOptionPane.showMessageDialog(frame, "Couldn't save the homework file: ${e.message}")
+        }
     }
 
     private fun tools(): JPanel {
@@ -737,7 +851,7 @@ private object LastInput {
 }
 
 /** The Android light palette ("scheme A"), so both apps look like one product. */
-private object Ink {
+internal object Ink {
     val Void = Color(0xF1, 0xF3, 0xF1)
     val Desk = Color(0xFB, 0xFC, 0xFB)
     val Panel = Color.WHITE
@@ -759,8 +873,10 @@ private object Ink {
     val Pop = Color(255, 205, 40)
 }
 
-private class FeedEntry(val input: String, val action: Action, val work: Work?, val error: String?) {
+private class FeedEntry(val input: String, val action: Action, val work: Work?, val error: String?, val number: String = "") {
     var stepsOpen = false
+    var myAnswer = ""
+    var verdict: Pair<Boolean, String>? = null
 }
 
 /** Holds a panel in a scroll pane at the pane's width, so it scrolls up and down only. */

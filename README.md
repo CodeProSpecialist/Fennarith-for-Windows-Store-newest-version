@@ -20,6 +20,25 @@ powers and integer matrix determinants alongside the existing calculators.
 The test suite runs all 48,800 challenge prompts and checks additional known
 answers. These exercises cover selected methods within each course.
 
+## Homework features (Solve tab)
+
+Built for a long night of pencil-and-paper homework:
+
+- **Enter solves**, Shift+Enter adds a line. The equation box holds 800 lines
+  of 500 characters and scrolls; the whole input side scrolls too.
+- **Problem #** labels each answer card (#14, #15, ...) and counts up.
+- **✍ Copy to paper** shows one step at a time in very large text
+  (Back/Next, arrow keys or Space).
+- **My answer / Check it** checks the answer you got on paper: solutions as
+  sets of values, expressions by value, integrals up to the constant C.
+- **A− / A+** answer text size, **study clock** with a problems-done count
+  and a break reminder every 50 minutes.
+- **Saved history**: the session comes back when Fennarith reopens.
+  **Save / Print homework** writes a printable page to Documents.
+- **How do I type this?** shows typing examples.
+- The Android app's keypad, colours and answer-card feed, plus Pop Out Math
+  Keyboard.
+
 ## Free trial: remember this
 
 **Fennarith has a 30-day free trial in the Microsoft Store, the same as Duskarith.**
