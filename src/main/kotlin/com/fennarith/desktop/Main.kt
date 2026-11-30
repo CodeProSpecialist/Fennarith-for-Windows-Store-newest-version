@@ -392,9 +392,9 @@ private class Desktop(private val store: StoreAccess) {
         val printIt = PillButton("Save / Print homework", small = true) { exportHomework() }.apply {
             toolTipText = "Make a printable page of every problem, answer and step"
         }
-        val help = PillButton("? Typing help", small = true) {
+        val help = PillButton("How do I type this?", small = true) {
             JOptionPane.showMessageDialog(frame, TYPING_HELP, "How to type a problem", JOptionPane.INFORMATION_MESSAGE)
-        }.apply { toolTipText = "How do I type this?" }
+        }.apply { toolTipText = "Typing examples: powers, fractions, roots, functions" }
         val studyBar = JPanel(BorderLayout(8, 0)).apply {
             background = Ink.Desk
             border = BorderFactory.createEmptyBorder(6, 12, 6, 12)
@@ -413,7 +413,6 @@ private class Desktop(private val store: StoreAccess) {
                         isOpaque = false
                         add(heading("Problem #").apply { labelFor = problemNo; foreground = Neon.Text })
                         add(problemNo)
-                        add(help)
                     }, BorderLayout.WEST)
                     add(angleToggle, BorderLayout.EAST)
                 }, BorderLayout.NORTH)
@@ -423,6 +422,7 @@ private class Desktop(private val store: StoreAccess) {
                     add(JPanel(BorderLayout()).apply {
                         isOpaque = false
                         add(preview, BorderLayout.CENTER)
+                        add(help, BorderLayout.EAST)
                     }, BorderLayout.NORTH)
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
@@ -1581,10 +1581,10 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         background = Ink.Void
         border = BorderFactory.createEmptyBorder(6, 6, 6, 6)
         val size = if (compact) 17f else 20f
-        val keyHeight = if (compact) 40 else 50
+        val keyHeight = if (compact) 32 else 40
 
         // Pad switcher, like the Android pill row.
-        val tabs = JPanel(java.awt.GridLayout(2, 5, 5, 5)).apply { isOpaque = false }
+        val tabs = JPanel(java.awt.GridLayout(2, 5, 4, 3)).apply { isOpaque = false }
         PADS.forEachIndexed { i, (name, _) ->
             val b = object : PillButton(name, small = true, onClick = { show(i) }) {
                 override fun paintComponent(g: Graphics) {
@@ -1622,13 +1622,13 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         }
 
         PADS.forEachIndexed { i, (_, keys) ->
-            val grid = JPanel(java.awt.GridLayout(0, 5, 6, 6)).apply { isOpaque = false }
+            val grid = JPanel(java.awt.GridLayout(0, 5, 4, 4)).apply { isOpaque = false }
             keys.forEach { k -> grid.add(key(k, size).apply { preferredSize = Dimension(70, keyHeight) }) }
             body.add(grid, i.toString())
         }
 
         // Caret, delete, clear and enter, as on the Android pad's bottom row.
-        val bottom = JPanel(java.awt.GridLayout(1, 0, 6, 0)).apply {
+        val bottom = JPanel(java.awt.GridLayout(1, 0, 4, 0)).apply {
             isOpaque = false
             add(PhysicalKey("◀", Ink.KeyOperator, Ink.KeyShadow, Ink.KeyOperatorInk, size) { move(-1) }.apply { toolTipText = "move the cursor left" })
             add(PhysicalKey("▶", Ink.KeyOperator, Ink.KeyShadow, Ink.KeyOperatorInk, size) { move(1) }.apply { toolTipText = "move the cursor right" })
@@ -1660,7 +1660,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 add(PillButton("Close", small = true) { fraction.isVisible = false; this@Keypad.revalidate() })
             }, gbc(0, 4, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
         }
-        val extras = JPanel(java.awt.GridLayout(2, 2, 6, 6)).apply {
+        val extras = JPanel(java.awt.GridLayout(2, 2, 4, 3)).apply {
             isOpaque = false
             add(PillButton("½ Type a fraction", small = true) { KeypadHub.typeFraction() }.apply { toolTipText = "Type a numerator and a denominator in big boxes" })
             add(PillButton("📚 Paste a Formula", small = true) { KeypadHub.pasteFormula() }.apply { toolTipText = "Pick a formula and paste it at the cursor" })
