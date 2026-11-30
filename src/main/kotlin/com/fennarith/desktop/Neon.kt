@@ -100,6 +100,8 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
 
     /** Shows every key when the window has room for them, so no keyboard space sits empty. */
     fun fitTo(available: Int) {
+        return  // extra window height goes to the problem box; More keys is the user's choice
+        @Suppress("UNREACHABLE_CODE")
         if (userChose || !::morePanel.isInitialized) return
         val shown = morePanel.isVisible
         val base = preferredSize.height - (if (shown) morePanel.preferredSize.height + 3 else 0)
@@ -189,8 +191,8 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
             }
         }.apply {
             isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false
-            foreground = Color(20, 20, 20); font = font.deriveFont(Font.BOLD)
-            border = BorderFactory.createEmptyBorder(6, 14, 6, 14)
+            foreground = Color(20, 20, 20); font = font.deriveFont(Font.BOLD, font.size2D * 0.88f)
+            border = BorderFactory.createEmptyBorder(5, 6, 5, 6)
             toolTipText = "Open the math keyboard in its own window that stays on top"
             addActionListener { KeypadHub.popOut() }
         }
@@ -200,11 +202,11 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
         section(NeonSection("MATRICES", matrices, inline = compact))
         section(NeonSection("CALCULUS", calculus, inline = compact))
         section(NeonSection("GREEK", greek, inline = compact))
-        section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(300, if (compact) 150 else 220) },
+        section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(300, if (compact) 172 else 220) },
             JPanel(GridLayout(2, 2, 6, 4)).apply {
                 isOpaque = false; add(moreButton); add(popOut)
-                add(PillButton("½ Type a fraction", small = true) { KeypadHub.typeFraction() })
-                add(PillButton("📚 Paste a Formula", small = true) { KeypadHub.pasteFormula() })
+                add(PillButton("½ Fraction", small = true) { KeypadHub.typeFraction() }.apply { toolTipText = "Type a fraction" })
+                add(PillButton("📚 Formula", small = true) { KeypadHub.pasteFormula() }.apply { toolTipText = "Paste a Formula" })
             }))
         section(more)
     }

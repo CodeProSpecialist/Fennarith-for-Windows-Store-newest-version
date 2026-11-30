@@ -356,7 +356,7 @@ private class Desktop(private val store: StoreAccess) {
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = RoundBorder(Neon.Green, 3, 16)
             // The visible part of the 800-line box; the always-on bar scrolls the rest.
-            preferredSize = Dimension(440, if (Screen.small) 84 else 170)
+            preferredSize = Dimension(440, if (Screen.small) 62 else 170)
             minimumSize = Dimension(240, 110)
             verticalScrollBar.unitIncrement = 20
         }
@@ -427,8 +427,9 @@ private class Desktop(private val store: StoreAccess) {
                     }, BorderLayout.NORTH)
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
-            }, BorderLayout.NORTH)
-            add(neonPad, BorderLayout.CENTER)
+            }, BorderLayout.CENTER)
+            // Extra window height goes to the problem box, so the keys keep their size.
+            add(neonPad, BorderLayout.SOUTH)
         }
         // The whole input side scrolls too, so nothing is ever out of reach on a small screen.
         val rightScroll = JScrollPane(WidthTracking(right).apply { background = Neon.Night }).apply {
@@ -1676,9 +1677,8 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             add(PillButton("Decimal to Fraction", small = true) { KeypadHub.convert(false) }.apply { toolTipText = "Change the selected decimal (or the whole box) to a fraction" })
         }
         if (embedded) {
-            // Inside the Solve calculator: just the pads; the calculator already has the other rows.
+            // Inside the Solve calculator: the pads and the cursor/Enter row, no header.
             add(tabs, BorderLayout.NORTH)
-            add(body, BorderLayout.CENTER)
         } else add(JPanel(BorderLayout(0, 6)).apply {
             isOpaque = false
             add(JPanel(BorderLayout()).apply {
@@ -1693,10 +1693,8 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 add(tabs, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }, BorderLayout.NORTH)
-        if (!embedded) {
-            add(body, BorderLayout.CENTER)
-            add(bottom, BorderLayout.SOUTH)
-        }
+        add(body, BorderLayout.CENTER)
+        add(bottom, BorderLayout.SOUTH)
         if (!floating) KeypadHub.docked += this
     }
 
