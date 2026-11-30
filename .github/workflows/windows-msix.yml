@@ -20,7 +20,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "Package version (four parts, last one 0). A new app's first upload must be 1.0.1.0."
+        description: "Package version (four parts, last one 0). Each Store upload must be higher than the last (first was 1.0.0.0)."
         required: true
         default: "1.0.1.0"
 
