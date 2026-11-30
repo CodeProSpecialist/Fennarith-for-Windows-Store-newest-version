@@ -22,7 +22,7 @@ on:
       version:
         description: "Package version (four parts, last one 0). Each Store upload must be higher than the last (first was 1.0.0.0)."
         required: true
-        default: "1.0.1.0"
+        default: "1.0.2.0"
 
 permissions:
   contents: read
@@ -35,7 +35,7 @@ jobs:
       NAME_FROM_PARTNER_CENTER: ${{ vars.FENNARITH_IDENTITY_NAME }}
       PUBLISHER: ${{ vars.FENNARITH_PUBLISHER || 'CN=28C55DE4-AEDA-474C-8D0D-12391530CEC3' }}
       PUBLISHER_DISPLAY: ${{ vars.FENNARITH_PUBLISHER_DISPLAY || 'David Roark' }}
-      VERSION: ${{ github.event.inputs.version || '1.0.1.0' }}
+      VERSION: ${{ github.event.inputs.version || '1.0.2.0' }}
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-java@v5

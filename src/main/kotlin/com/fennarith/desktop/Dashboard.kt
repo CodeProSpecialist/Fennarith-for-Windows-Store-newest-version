@@ -139,7 +139,7 @@ internal class Dashboard(
     private val memory = linkedMapOf("A" to null as Double?, "B" to null, "C" to null)
     private var m: Double = 0.0
     private var ans: Double? = null
-    private val memoryLabels = mutableMapOf<String, JLabel>()
+    private val memoryLabels = mutableMapOf<String, javax.swing.text.JTextComponent>()
     private val expr = JTextArea("2x^2 - 5x - 3", 2, 18).apply {
         font = font.deriveFont(22f); lineWrap = true; margin = Insets(6, 10, 6, 10)
         toolTipText = "Type here or use the keypad. Press Enter or = to work it out. A, B, C, M and Ans can be used."
@@ -242,7 +242,7 @@ internal class Dashboard(
     private fun handyCard(): DashCard {
         fun converter(label: String, start: String, convert: (String) -> String): JComponent {
             val input = JTextField(start, 8).apply { font = font.deriveFont(18f) }
-            val out = JLabel().apply { font = font.deriveFont(Font.BOLD, 18f); foreground = Accent.Green }
+            val out = MathLabel().apply { font = font.deriveFont(Font.BOLD, 18f); foreground = Accent.Green }
             val update = { out.text = try { convert(input.text) } catch (e: Exception) { "—" } }
             onChange(input) { update() }
             update()
@@ -281,7 +281,7 @@ internal class Dashboard(
         )
         val pick = JComboBox(list.map { "${it.a} ↔ ${it.b}" }.toTypedArray())
         val input = JTextField("45", 8).apply { font = font.deriveFont(18f) }
-        val out = JLabel().apply { font = font.deriveFont(Font.BOLD, 18f); foreground = Accent.Blue }
+        val out = MathLabel().apply { font = font.deriveFont(Font.BOLD, 18f); foreground = Accent.Blue }
         var reverse = false
         val dir = JLabel()
         fun update() {
@@ -338,7 +338,7 @@ internal class Dashboard(
     private fun memoryCard(): DashCard {
         val card = DashCard(6, "Memory / Variables", null, Accent.Green, "🧠")
         for (name in memory.keys) {
-            val label = JLabel("$name = —").apply { font = font.deriveFont(Font.BOLD, 18f) }
+            val label = MathLabel("$name = —").apply { font = font.deriveFont(Font.BOLD, 18f) }
             memoryLabels[name] = label
             card.add(JPanel(BorderLayout(6, 0)).apply {
                 isOpaque = false

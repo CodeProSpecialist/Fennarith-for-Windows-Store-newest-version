@@ -350,7 +350,7 @@ internal class TutorScreen(
                 isOpaque = false
                 border = BorderFactory.createCompoundBorder(RoundBorder(Ink.Rule, 1, 10), BorderFactory.createEmptyBorder(4, 8, 4, 8))
                 add(JLabel(n).apply { foreground = Ink.Muted; font = font.deriveFont(font.size2D * 0.85f) }, BorderLayout.NORTH)
-                add(JLabel(f).apply { font = Font("Serif", Font.PLAIN, 16) }, BorderLayout.CENTER)
+                add(MathLabel(f).apply { font = Font("Serif", Font.PLAIN, 16) }, BorderLayout.CENTER)
                 maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
             })
         }

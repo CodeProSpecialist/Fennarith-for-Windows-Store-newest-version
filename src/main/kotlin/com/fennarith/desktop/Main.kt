@@ -29,6 +29,7 @@ fun main() {
         // One calm page colour for the whole window, as in the design mockup.
         UIManager.put("Panel.background", javax.swing.plaf.ColorUIResource(Ink.Desk))
         UIManager.put("OptionPane.background", javax.swing.plaf.ColorUIResource(Ink.Desk))
+        installTextMenus()
         // The Store gatekeeper opens Fennarith once the license allows it:
         // at once for the MSI build, after the license check for the Store package.
         lateinit var store: StoreAccess
@@ -264,6 +265,8 @@ private class Desktop(private val store: StoreAccess) {
         val prompt = outputArea()
         val solution = outputArea()
         val solve = primaryButton("Show solution")
+        var collegeWork: Work? = null
+        val plot = JButton("📈 Plot the Graph of this Answer").apply { isEnabled = false }
         (number.editor as? JSpinner.DefaultEditor)?.textField?.columns = 4
         fun selected() = COLLEGE_COURSES[courses.selectedIndex].problem(number.value as Int)
         collegeCurrent = { "${COLLEGE_COURSES[courses.selectedIndex].name} #${number.value}" to selected() }
@@ -272,25 +275,42 @@ private class Desktop(private val store: StoreAccess) {
             prompt.text = "${course.family}\n\n${selected().prompt}"
             prompt.caretPosition = 0
             solution.text = ""
+            collegeWork = null
+            plot.isEnabled = false
         }
+        plot.addActionListener { collegeWork?.let { plotAnswer(selected().prompt, it) } }
         courses.addActionListener { refresh() }
         number.addChangeListener { refresh() }
         solve.addActionListener {
             val problem = selected()
             courses.isEnabled = false
             number.isEnabled = false
-            compute(solve, solution, problem.solve, onDone = {
+            compute(solve, solution, problem.solve, onResult = { collegeWork = it; plot.isEnabled = true }, onDone = {
                 courses.isEnabled = true
                 number.isEnabled = true
             })
         }
         refresh()
-        val content = JSplitPane(JSplitPane.VERTICAL_SPLIT, JScrollPane(prompt), JScrollPane(solution)).apply {
+        fun withCopy(box: JTextArea, what: String) = JPanel(BorderLayout()).apply {
+            isOpaque = false
+            add(JScrollPane(box), BorderLayout.CENTER)
+            add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 2)).apply {
+                isOpaque = false
+                add(PillButton("📋 Copy $what", small = true) { copyText(box) }.apply { toolTipText = "Copy the $what (or just the selected part)" })
+                add(PillButton("📥 Paste into Solve", small = true) {
+                    val clip = runCatching {
+                        java.awt.Toolkit.getDefaultToolkit().systemClipboard.getData(java.awt.datatransfer.DataFlavor.stringFlavor) as String
+                    }.getOrNull()?.trim()
+                    if (!clip.isNullOrEmpty()) { selectPage("Solve"); source.text = clip; source.requestFocusInWindow() }
+                }.apply { toolTipText = "Paste what you copied into the Solve box" })
+            }, BorderLayout.NORTH)
+        }
+        val content = JSplitPane(JSplitPane.VERTICAL_SPLIT, withCopy(prompt, "problem"), withCopy(solution, "solution")).apply {
             resizeWeight = 0.35
         }
         return page(
             row(JLabel("Course").apply { labelFor = courses }, courses,
-                JLabel("Problem (1–$COLLEGE_PROBLEMS_PER_COURSE)").apply { labelFor = number }, number, solve),
+                JLabel("Problem (1–$COLLEGE_PROBLEMS_PER_COURSE)").apply { labelFor = number }, number, solve, plot),
             content,
         )
     }
@@ -303,7 +323,7 @@ private class Desktop(private val store: StoreAccess) {
         viewport.background = Ink.Desk
         verticalScrollBar.unitIncrement = 24
     }
-    private val preview = JLabel(" ").apply {
+    private val preview = MathLabel(" ").apply {
         foreground = Neon.Green
         font = font.deriveFont(Font.BOLD, 18f)
     }
@@ -573,11 +593,13 @@ private class Desktop(private val store: StoreAccess) {
                 add(PillButton("Copy", small = true) {
                     java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(work.result), null)
                 })
-                work.plots?.let { p ->
-                    add(Box.createHorizontalStrut(8))
-                    add(PillButton("Graph", small = true) { showGraph(p.exprs, p.variable) })
-                }
+
             }
+            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+        })
+        if (work != null) line(JPanel(FlowLayout(FlowLayout.LEADING, 0, 2)).apply {
+            isOpaque = false
+            add(PillButton("📈 Plot the Graph of this Answer", small = true) { plotAnswer(e.input, work) })
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         })
         if (work != null) {
@@ -751,12 +773,26 @@ private class Desktop(private val store: StoreAccess) {
                 add(row(JLabel("Functions of x, separated by ;").apply { labelFor = graphInput },
                     scrollBox(graphInput, 640), graphAngle), BorderLayout.NORTH)
                 // The graph needs the height, so the keyboard floats here instead of docking.
-                add(row(plot, zoomIn, zoomOut, reset, PillButton("⌨ Math Keyboard ⧉") { KeypadHub.popOut() }.apply {
+                add(row(plot, zoomIn, zoomOut, reset,
+                    PillButton("📋 Copy", small = true) { copyText(graphInput) }.apply { toolTipText = "Copy the functions (or just the selected part)" },
+                    PillButton("📥 Paste", small = true) { pasteText(graphInput) }.apply { toolTipText = "Paste into the functions box" },
+                    PillButton("⌨ Math Keyboard ⧉") { KeypadHub.popOut() }.apply {
                     toolTipText = "Open the math keyboard in its own window"
                 }), BorderLayout.SOUTH)
             },
             graph, graphStatus,
         )
+    }
+
+    private fun plotAnswer(input: String?, work: Work) {
+        val p = work.plots
+        if (p != null) { showGraph(p.exprs, p.variable); return }
+        val exprs = answerGraph(input, work)
+        if (exprs == null) {
+            JOptionPane.showMessageDialog(frame, "This answer has no function of x to plot.", "Plot the Graph of this Answer", JOptionPane.INFORMATION_MESSAGE)
+            return
+        }
+        showGraph(exprs)
     }
 
     private fun showGraph(expressions: List<String>, variable: String = "x") {
@@ -1631,4 +1667,83 @@ internal class PlotPanel : JPanel() {
             canvas.dispose()
         }
     }
+}
+
+/** Right-click Cut, Copy, Paste and Select All on every text box, including answers. */
+internal fun installTextMenus() {
+    java.awt.Toolkit.getDefaultToolkit().addAWTEventListener({ event ->
+        val e = event as? java.awt.event.MouseEvent ?: return@addAWTEventListener
+        if (!e.isPopupTrigger) return@addAWTEventListener
+        val box = e.component as? javax.swing.text.JTextComponent ?: return@addAWTEventListener
+        if (!box.isEnabled) return@addAWTEventListener
+        box.requestFocusInWindow()
+        val picked = box.selectionStart != box.selectionEnd
+        val editable = box.isEditable
+        val pasteOk = editable && runCatching {
+            java.awt.Toolkit.getDefaultToolkit().systemClipboard.isDataFlavorAvailable(java.awt.datatransfer.DataFlavor.stringFlavor)
+        }.getOrDefault(false)
+        JPopupMenu().apply {
+            add(JMenuItem("Cut").apply { isEnabled = editable && picked; addActionListener { box.cut() } })
+            add(JMenuItem("Copy").apply { isEnabled = picked; addActionListener { box.copy() } })
+            add(JMenuItem("Paste").apply { isEnabled = pasteOk; addActionListener { box.paste() } })
+            add(JMenuItem("Delete").apply { isEnabled = editable && picked; addActionListener { box.replaceSelection("") } })
+            addSeparator()
+            add(JMenuItem("Select All").apply { addActionListener { box.requestFocusInWindow(); box.selectAll() } })
+            add(JMenuItem("Copy All").apply {
+                addActionListener {
+                    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(box.text), null)
+                }
+            })
+        }.show(box, e.x, e.y)
+        e.consume()
+    }, java.awt.AWTEvent.MOUSE_EVENT_MASK)
+}
+
+/** A function of x worth plotting for an answer: the answer itself, or the problem it answers. */
+internal fun answerGraph(input: String?, work: Work): List<String>? {
+    fun ok(text: String): String? {
+        val t = text.replace("·", "*").replace("−", "-").trim().removeSuffix("+ C").removeSuffix("+C").trim()
+        if (t.isEmpty()) return null
+        return runCatching { val v = varsOf(parse(t)); t.takeIf { v == setOf("x") } }.getOrNull()
+    }
+    fun fromEquation(text: String): String? {
+        val parts = text.split('=')
+        return when (parts.size) {
+            1 -> ok(text)
+            2 -> ok("(${parts[0]}) - (${parts[1]})")?.let { f -> if (parts[1].trim() == "0") ok(parts[0]) ?: f else f }
+            else -> null
+        }
+    }
+    work.plots?.takeIf { it.variable == "x" }?.let { return it.exprs }
+    val answers = work.result.substringAfterLast('=').split(" or ").mapNotNull { ok(it) }
+    if (answers.isNotEmpty()) return answers.take(4)
+    input?.let { fromEquation(it) }?.let { return listOf(it) }
+    // College problems are written in words: try each stretch of math in the prompt, longest first.
+    val stretches = Regex("""[0-9x+\-*/^().=√ ]*x[0-9x+\-*/^().=√ ]*|(?:sin|cos|tan|ln|log|exp|sqrt)\([^)]*x[^)]*\)[0-9x+\-*/^().=√ ]*""")
+        .findAll(input.orEmpty()).map { it.value.trim().trimEnd('.', ',') }.filter { it.length > 2 }.sortedByDescending { it.length }
+    for (s in stretches) fromEquation(s)?.let { return listOf(it) }
+    return null
+}
+
+/** Looks like a label, but the math in it can be selected with the mouse and copied. */
+internal class MathLabel(text: String = "") : JTextField(text) {
+    init {
+        isEditable = false
+        isOpaque = false
+        border = BorderFactory.createEmptyBorder()
+        background = Color(0, 0, 0, 0)
+        toolTipText = "Select with the mouse to copy; right-click for Copy"
+    }
+}
+
+/** Copies the selected text, or all of it when nothing is selected. */
+internal fun copyText(box: javax.swing.text.JTextComponent) {
+    val t = box.selectedText?.takeIf { it.isNotEmpty() } ?: box.text
+    java.awt.Toolkit.getDefaultToolkit().systemClipboard.setContents(java.awt.datatransfer.StringSelection(t), null)
+}
+
+/** Pastes at the cursor, replacing any selection. */
+internal fun pasteText(box: javax.swing.text.JTextComponent) {
+    box.requestFocusInWindow()
+    box.paste()
 }
