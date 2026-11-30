@@ -26,14 +26,19 @@ fun main() {
     SwingUtilities.invokeLater {
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())
         scaleFonts(if (Screen.small) 1.2f else 1.4f)
-        Desktop().show()
+        // The Store gatekeeper opens Fennarith once the license allows it:
+        // at once for the MSI build, after the license check for the Store package.
+        lateinit var store: StoreAccess
+        store = StoreAccess { Desktop(store).show() }
+        store.start()
     }
 }
 
-private class Desktop {
+private class Desktop(private val store: StoreAccess) {
     private val frame = JFrame("Fennarith Algebra Solver Pro")
     private val tabs = JTabbedPane()
-    private val source = JTextArea("2x + 3 = 11", if (Screen.small) 2 else 3, 40).apply {
+    // Room for very large problems: 800 lines of 500 characters, scrolled inside its box.
+    private val source = JTextArea("2x + 3 = 11", 800, 500).apply {
         font = font.deriveFont(if (Screen.small) 21f else 24f)
         margin = Insets(12, 14, 12, 14)
         lineWrap = true
@@ -61,7 +66,7 @@ private class Desktop {
     private var toolsRun: JButton? = null
     private var graphPlot: JButton? = null
 
-    fun show() {
+    fun show(): JFrame {
         javaClass.getResource("/fennarith.png")?.let { frame.iconImage = ImageIcon(it).image }
         frame.defaultCloseOperation = JFrame.EXIT_ON_CLOSE
         val usable = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
@@ -76,6 +81,7 @@ private class Desktop {
         tabs.addTab("  Graph  ", graphTab())
         tabs.addTab("  Math Tutor  ", tutor())
         tabs.addTab("  College Math  ", collegeMath())
+        tabs.addTab("  Settings  ", settings())
         frame.contentPane.add(tabs)
         LastInput.target = source
         KeypadHub.owner = frame
@@ -88,6 +94,7 @@ private class Desktop {
         }
         frame.isVisible = true
         source.requestFocusInWindow()
+        return frame
     }
 
     private fun collegeMath(): JPanel {
@@ -148,8 +155,10 @@ private class Desktop {
             verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = RoundBorder(Ink.Neon, 2, 14)
-            preferredSize = Dimension(440, if (Screen.small) 96 else 130)
-            minimumSize = Dimension(240, 80)
+            // The visible part of the 800-line box; the always-on bar scrolls the rest.
+            preferredSize = Dimension(440, if (Screen.small) 150 else 220)
+            minimumSize = Dimension(240, 110)
+            verticalScrollBar.unitIncrement = 20
         }
         source.document.addDocumentListener(object : javax.swing.event.DocumentListener {
             override fun insertUpdate(e: javax.swing.event.DocumentEvent) = typed()
@@ -185,6 +194,15 @@ private class Desktop {
             }, BorderLayout.NORTH)
             add(Keypad(compact = Screen.small), BorderLayout.CENTER)
         }
+        // The whole input side scrolls too, so nothing is ever out of reach on a small screen.
+        val rightScroll = JScrollPane(WidthTracking(right)).apply {
+            verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
+            horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+            border = BorderFactory.createEmptyBorder()
+            verticalScrollBar.unitIncrement = 24
+            minimumSize = Dimension(440, 200)
+            preferredSize = Dimension(if (Screen.small) 490 else 580, 600)
+        }
         val left = JPanel(BorderLayout()).apply {
             background = Ink.Desk
             add(feedScroll, BorderLayout.CENTER)
@@ -194,12 +212,10 @@ private class Desktop {
         typed()
         // Like Android on a tablet: the worked feed on the left, input and keypad on the right.
         return JPanel(BorderLayout()).apply {
-            add(JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, right).apply {
+            add(JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, rightScroll).apply {
                 resizeWeight = 1.0
                 isContinuousLayout = true
                 border = BorderFactory.createEmptyBorder()
-                right.minimumSize = Dimension(420, 200)
-                right.preferredSize = Dimension(if (Screen.small) 470 else 560, 600)
             }, BorderLayout.CENTER)
         }
     }
@@ -507,6 +523,65 @@ private class Desktop {
             ?: "x from ${prettyNum(window.xMin)} to ${prettyNum(window.xMax)}   ·   y from ${prettyNum(window.yMin)} to ${prettyNum(window.yMax)}"
     }
 
+    /** Settings: the Microsoft Store license, Restore purchase, updates and About. */
+    private fun settings(): JPanel {
+        val status = JTextArea().apply {
+            isEditable = false; lineWrap = true; wrapStyleWord = true; isOpaque = false
+            font = font.deriveFont(18f)
+        }
+        fun refresh() { status.text = store.statusText() }
+        val restore = primaryButton("Restore purchase").apply {
+            toolTipText = "Bought Fennarith already? Ask Microsoft Store to confirm your purchase again."
+            addActionListener { store.restorePurchase { text -> refresh(); JOptionPane.showMessageDialog(frame, text, "Fennarith · Restore purchase", JOptionPane.INFORMATION_MESSAGE) } }
+        }
+        val updates = bigButton("Check for updates").apply {
+            addActionListener { store.checkForUpdatesNow { text -> JOptionPane.showMessageDialog(frame, text, "Fennarith updates", JOptionPane.INFORMATION_MESSAGE) } }
+        }
+        val about = bigButton("About").apply { addActionListener { showAbout() } }
+        val panel = JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            border = BorderFactory.createEmptyBorder(20, 24, 20, 24)
+            fun section(title: String) = add(heading(title).apply { alignmentX = 0f; border = BorderFactory.createEmptyBorder(14, 0, 6, 0) })
+            section("Microsoft Store license")
+            add(status.apply { alignmentX = 0f; maximumSize = Dimension(1200, 70) })
+            add(row(restore, updates).apply { alignmentX = 0f })
+            section("About Fennarith")
+            add(JLabel("Version, privacy, open-source licences and support.").apply { alignmentX = 0f })
+            add(row(about).apply { alignmentX = 0f })
+            add(Box.createVerticalGlue())
+        }
+        // The status can change after a check; show the latest whenever Settings opens.
+        tabs.addChangeListener { if (tabs.selectedComponent == panel) refresh() }
+        refresh()
+        return panel
+    }
+
+    private fun showAbout() {
+        val dialog = JDialog(frame, "About Fennarith", true)
+        val text = JEditorPane("text/html", ABOUT_HTML).apply {
+            isEditable = false
+            putClientProperty(JEditorPane.HONOR_DISPLAY_PROPERTIES, true)
+            font = font.deriveFont(16f)
+            caretPosition = 0
+            addHyperlinkListener { e ->
+                if (e.eventType == javax.swing.event.HyperlinkEvent.EventType.ACTIVATED) openStore(e.url?.toString() ?: e.description)
+            }
+        }
+        val close = primaryButton("Close").apply { addActionListener { dialog.dispose() } }
+        dialog.contentPane.add(JPanel(BorderLayout(0, 10)).apply {
+            border = BorderFactory.createEmptyBorder(16, 16, 12, 16)
+            add(JScrollPane(text).apply {
+                verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
+                horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
+            }, BorderLayout.CENTER)
+            add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { add(close) }, BorderLayout.SOUTH)
+        })
+        dialog.rootPane.defaultButton = close
+        dialog.setSize(680, 600)
+        dialog.setLocationRelativeTo(frame)
+        dialog.isVisible = true
+    }
+
     private fun tutor(): JPanel {
         val selection = JComboBox(LESSONS.map { "${it.track} • ${it.title}" }.toTypedArray())
         val lessonText = outputArea()
@@ -538,6 +613,40 @@ private class Desktop {
         )
     }
 }
+
+private val ABOUT_HTML = """
+<h2>Fennarith Algebra Solver Pro</h2>
+<p>Algebra, calculus and college math solver with worked steps<br>
+Copyright &copy; 2026 David Roark. All rights reserved.</p>
+
+<h3>Privacy and data storage</h3>
+<p>Everything you type and every answer stays on your computer. Fennarith never
+uploads, transmits or shares your problems, answers or settings. It sends no
+analytics, telemetry, crash reports or usage statistics, and the developer
+receives no data about you.</p>
+
+<h3>Network connections</h3>
+<p>Fennarith solves every problem offline. Its only connection is to
+<b>Microsoft Store</b>, to check your license and free trial, restore a purchase,
+and check for Fennarith updates. These are handled by Microsoft under the
+Microsoft Privacy Statement.</p>
+
+<h3>Free trial</h3>
+<p>The Microsoft Store version includes a 30-day free trial with every feature.
+Buy Fennarith in Microsoft Store to keep using it after the trial. Already
+bought it? Use Restore purchase in Settings.</p>
+
+<h3>Open-source software included in this build</h3>
+<ul>
+<li>Kotlin standard library &ndash; Apache 2.0 &ndash; kotlinlang.org</li>
+<li>OpenJDK runtime &ndash; GPL v2 with the Classpath Exception &ndash; openjdk.org</li>
+</ul>
+<p>Full license texts are available from each project's website.</p>
+
+<h3>Questions or support</h3>
+<p>davidroark.softwarehelpdesk@outlook.com<br>
+Privacy policy: <a href="https://codeprospecialist.github.io/fennarith/privacy.html">codeprospecialist.github.io/fennarith/privacy.html</a></p>
+"""
 
 private fun compute(
     button: JButton,
@@ -652,6 +761,17 @@ private object Ink {
 
 private class FeedEntry(val input: String, val action: Action, val work: Work?, val error: String?) {
     var stepsOpen = false
+}
+
+/** Holds a panel in a scroll pane at the pane's width, so it scrolls up and down only. */
+private class WidthTracking(content: JComponent) : JPanel(BorderLayout()), Scrollable {
+    init { add(content, BorderLayout.CENTER); background = Ink.Void }
+    override fun getPreferredScrollableViewportSize(): Dimension = preferredSize
+    override fun getScrollableUnitIncrement(r: Rectangle, o: Int, d: Int) = 24
+    override fun getScrollableBlockIncrement(r: Rectangle, o: Int, d: Int) = r.height - 40
+    override fun getScrollableTracksViewportWidth() = true
+    // Fill the height when there is room; scroll when there is not.
+    override fun getScrollableTracksViewportHeight() = parent is JViewport && parent.height > preferredSize.height
 }
 
 /** The answer feed: a column that tracks the viewport width so text wraps instead of scrolling sideways. */

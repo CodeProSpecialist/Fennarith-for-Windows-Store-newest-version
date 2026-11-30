@@ -20,6 +20,35 @@ powers and integer matrix determinants alongside the existing calculators.
 The test suite runs all 48,800 challenge prompts and checks additional known
 answers. These exercises cover selected methods within each course.
 
+## Free trial: remember this
+
+**Fennarith has a 30-day free trial in the Microsoft Store, the same as Duskarith.**
+
+- **Turn it on in Partner Center** for every submission: Pricing and
+  availability > Free trial > **30 days**. The app does not decide the
+  trial length; the Microsoft Store license does.
+- **It needs the MSIX build** (`packaging\build-msix.ps1`). Microsoft Store
+  trials, purchases and Restore purchase only exist for MSIX packages. The MSI
+  build (`packaging\build-msi.ps1`) has no Store license, so it runs fully
+  unlocked with no trial.
+- **Days 1–29 are silent.** Not one message about the trial or buying until
+  day 30. On day 30 the Settings page shows the days left and a reminder
+  appears once a day.
+- **When the trial ends**, a license window replaces the app with Buy
+  Fennarith, Check license again and Restore purchase. Closing it asks first,
+  then closes Fennarith.
+- **The trial start** is saved once, never overwritten, in a hidden
+  `.fennarith-trial` folder in the package's own data folder
+  (`%LOCALAPPDATA%\Packages\<Fennarith package>\LocalState`).
+- **Settings tab:** Restore purchase, Check for updates, and About, which
+  opens the About window.
+- **Store updates** are checked 15 seconds after start and every 15 minutes
+  (within Duskarith's Store fetch limits); a found update shows "A new version
+  of Fennarith is available" with Open Microsoft Store.
+- Store checks run in a separate PowerShell helper (`store-helper.ps1`), so a
+  Store problem can never crash Fennarith. A failed check keeps Fennarith
+  running on the last good license.
+
 ## Build and run
 
 With JDK 21 on PATH, run the following commands.
@@ -32,6 +61,11 @@ With JDK 21 on PATH, run the following commands.
 The equivalent macOS or Linux commands are `./gradlew test` and `./gradlew run`.
 
 ## Build a Microsoft Store installer
+
+**For the free trial, submit the MSIX build:** run `.\packaging\build-msix.ps1`
+(JDK 21 and the Windows 11 SDK 10.0.26100.0) and upload `build\Fennarith.msix`
+in Partner Center. The MSI path below still works, but an MSI has no Microsoft
+Store license, so it cannot have a free trial or Restore purchase.
 
 This project uses the Microsoft Store's Win32 MSI submission path. On a Windows
 build machine, install JDK 21 and WiX Toolset 3 and put both on PATH. Then run the packaging script.
