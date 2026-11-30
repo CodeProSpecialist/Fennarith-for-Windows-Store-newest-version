@@ -10,10 +10,15 @@ import java.awt.Graphics
 import java.awt.Graphics2D
 import java.awt.GridBagConstraints
 import java.awt.GridBagLayout
+import java.awt.GraphicsEnvironment
 import java.awt.Insets
 import java.awt.RenderingHints
+import java.awt.event.ActionEvent
+import java.awt.event.InputEvent
+import java.awt.event.KeyEvent
 import java.util.concurrent.ExecutionException
 import javax.swing.*
+import kotlin.math.pow
 
 fun main() {
     SwingUtilities.invokeLater {
@@ -25,7 +30,10 @@ fun main() {
 private class Desktop {
     private val frame = JFrame("Fennarith Algebra Solver Pro")
     private val tabs = JTabbedPane()
-    private val source = JTextField("2x + 3 = 11", 28)
+    private val source = JTextArea("2x + 3 = 11", 800, 500).apply {
+        font = font.deriveFont(17f)
+        margin = Insets(10, 12, 10, 12)
+    }
     private val action = JComboBox(Action.entries.toTypedArray())
     private val graphAngle = JComboBox(arrayOf("Radians", "Degrees"))
     private val angle = JComboBox(arrayOf("Radians", "Degrees"))
@@ -33,6 +41,9 @@ private class Desktop {
     private val graphInput = JTextField("x^2 - 4", 30)
     private val graph = PlotPanel()
     private val graphStatus = JLabel(" ")
+    private var graphEntries = emptyList<String>()
+    private var plottedAngle = Angle.RAD
+    private var fittedWindow = Window.STANDARD
     private val deskOutput = outputArea()
     private val toolOutput = outputArea()
     private var lastPlot: Plots? = null
@@ -40,9 +51,11 @@ private class Desktop {
     fun show() {
         javaClass.getResource("/fennarith.png")?.let { frame.iconImage = ImageIcon(it).image }
         frame.defaultCloseOperation = JFrame.EXIT_ON_CLOSE
-        frame.minimumSize = Dimension(720, 500)
-        frame.size = Dimension(940, 660)
-        frame.setLocationRelativeTo(null)
+        val usable = GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+        frame.minimumSize = Dimension(minOf(720, usable.width), minOf(500, usable.height))
+        frame.size = Dimension(minOf(1440, usable.width), minOf(1000, usable.height))
+        frame.setLocation(usable.x + (usable.width - frame.width) / 2,
+            usable.y + (usable.height - frame.height) / 2)
         tabs.addTab("Solve", desk())
         tabs.addTab("Tools", tools())
         tabs.addTab("Graph", graphTab())
@@ -117,13 +130,31 @@ private class Desktop {
             }
         }
         run.addActionListener { calculate() }
-        source.addActionListener { calculate() }
+        val shortcut = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK)
+        source.inputMap.put(shortcut, "calculate")
+        source.actionMap.put("calculate", object : AbstractAction() {
+            override fun actionPerformed(event: ActionEvent) = calculate()
+        })
         plot.addActionListener {
             lastPlot?.let { showGraph(it.exprs, it.variable) }
         }
+        run.toolTipText = "Calculate (Ctrl+Enter)"
+        val editor = JScrollPane(source).apply {
+            preferredSize = Dimension(900, 360)
+            verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
+        }
+        deskOutput.accessibleContext.accessibleName = "Worked solution"
+        val solution = JScrollPane(deskOutput).apply {
+            verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
+        }
+        val panes = JSplitPane(JSplitPane.VERTICAL_SPLIT, editor, solution).apply {
+            resizeWeight = 0.4
+            isContinuousLayout = true
+        }
+        SwingUtilities.invokeLater { panes.setDividerLocation(0.4) }
         return page(
-            row(JLabel("Expression or equation").apply { labelFor = source }, source, action, angle, run, plot),
-            JScrollPane(deskOutput),
+            row(JLabel("Expression or equation").apply { labelFor = source }, action, angle, run, plot),
+            panes,
         )
     }
 
@@ -178,13 +209,28 @@ private class Desktop {
         val plot = JButton("Plot")
         val draw = {
             val mode = if (graphAngle.selectedIndex == 1) Angle.DEG else Angle.RAD
-            drawGraph(graphInput.text.split(';'), "x", mode)
+            drawGraph(graphInput.text.split(';'), mode)
         }
         plot.addActionListener { draw() }
         graphInput.addActionListener { draw() }
         graphAngle.addActionListener { draw() }
+        val zoomIn = JButton("Zoom In").apply { addActionListener { zoomGraph(0.8) } }
+        val zoomOut = JButton("Zoom Out").apply { addActionListener { zoomGraph(1.25) } }
+        val reset = JButton("Reset Zoom").apply { addActionListener { renderGraph(fittedWindow) } }
+        graph.addMouseWheelListener { event ->
+            val x = event.x.toDouble() / (graph.width - 1).coerceAtLeast(1)
+            val y = 1 - event.y.toDouble() / (graph.height - 1).coerceAtLeast(1)
+            zoomGraph(1.25.pow(event.preciseWheelRotation.coerceIn(-10.0, 10.0)), x, y)
+        }
         draw()
-        return page(row(JLabel("Functions, separated by ;"), graphInput, graphAngle, plot), graph, graphStatus)
+        return page(
+            JPanel(BorderLayout()).apply {
+                add(row(JLabel("Functions of x, separated by ;").apply { labelFor = graphInput },
+                    graphInput, graphAngle), BorderLayout.NORTH)
+                add(row(plot, zoomIn, zoomOut, reset), BorderLayout.SOUTH)
+            },
+            graph, graphStatus,
+        )
     }
 
     private fun showGraph(expressions: List<String>, variable: String = "x") {
@@ -193,15 +239,39 @@ private class Desktop {
             if (variable == "x") it else it.replace(Regex("\\b${Regex.escape(variable)}\\b"), "x")
         }
         graphAngle.selectedIndex = angle.selectedIndex
-        drawGraph(graphInput.text.split(';'), "x", units)
+        drawGraph(graphInput.text.split(';'), units)
     }
 
-    private fun drawGraph(expressions: List<String>, variable: String, mode: Angle) {
-        val entries = expressions.map(String::trim).filter(String::isNotEmpty).take(4)
-        val window = entries.firstOrNull()?.let {
-            try { autoWindow(it, angle = mode) } catch (_: MathError) { Window.STANDARD }
-        } ?: Window.STANDARD
-        val curves = entries.map { sampleCurve(it, window, mode, variable) }
+    private fun drawGraph(expressions: List<String>, mode: Angle) {
+        graphEntries = expressions.map(String::trim).filter(String::isNotEmpty).take(4)
+        plottedAngle = mode
+        val window = graphEntries.firstOrNull()?.let { autoWindow(it, angle = mode) }
+        fittedWindow = window?.takeIf { it.hasUsableBounds() } ?: Window.STANDARD
+        renderGraph(fittedWindow)
+    }
+
+    private fun zoomGraph(factor: Double, xFraction: Double = 0.5, yFraction: Double = 0.5) {
+        val window = graph.window
+        // Zoom about the point under the pointer. Its screen coordinates stay fixed.
+        val zoomed = window.zoom(factor).pan(
+            (xFraction - 0.5) * window.width * (1 - factor),
+            (yFraction - 0.5) * window.height * (1 - factor),
+        )
+        if (zoomed.hasUsableBounds() && zoomed.width / fittedWindow.width in 1e-6..1e6) {
+            renderGraph(zoomed)
+        }
+    }
+
+    private fun renderGraph(window: Window) {
+        val curves = graphEntries.map { expression ->
+            try {
+                val extraVariables = varsOf(parse(expression)) - "x"
+                if (extraVariables.isEmpty()) sampleCurve(expression, window, plottedAngle)
+                else Curve(expression, emptyList(), "Plot a function of x. Unknown variable: ${extraVariables.joinToString()}.")
+            } catch (error: MathError) {
+                Curve(expression, emptyList(), error.message ?: "Check the function syntax.")
+            }
+        }
         graph.window = window
         graph.curves = curves
         graph.repaint()
@@ -265,6 +335,9 @@ private fun compute(
         }
     }.execute()
 }
+
+private fun Window.hasUsableBounds() =
+    width.isFinite() && height.isFinite() && width > 0 && height > 0
 
 private fun outputArea() = JTextArea().apply {
     isEditable = false
