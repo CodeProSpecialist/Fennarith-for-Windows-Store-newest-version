@@ -90,6 +90,11 @@ private fun diffCall(n: Node.Call, v: String): Node {
         )
         "acos" -> Node.Neg(diffCall(Node.Call("asin", n.args), v))
         "atan" -> chain(Node.Bin(BinOp.DIV, ONE, Node.Bin(BinOp.ADD, ONE, Node.Bin(BinOp.POW, u, num(2)))))
+        "asinh" -> chain(Node.Bin(BinOp.DIV, ONE, Node.Call("sqrt", listOf(Node.Bin(BinOp.ADD, Node.Bin(BinOp.POW, u, num(2)), ONE)))))
+        "acosh" -> chain(Node.Bin(BinOp.DIV, ONE, Node.Call("sqrt", listOf(Node.Bin(BinOp.SUB, Node.Bin(BinOp.POW, u, num(2)), ONE)))))
+        "atanh" -> chain(Node.Bin(BinOp.DIV, ONE, Node.Bin(BinOp.SUB, ONE, Node.Bin(BinOp.POW, u, num(2)))))
+        "root" -> diffRaw(Node.Bin(BinOp.POW, u, Node.Bin(BinOp.DIV, ONE, n.args.getOrElse(1) { num(2) })), v)
+        "ncr", "npr", "mod" -> fail("${n.n} works on whole numbers and has no derivative.")
         "fact" -> fail("Factorial isn't differentiable with the rules on this desk.")
         else -> fail("No derivative rule stored for ${n.n}.")
     }

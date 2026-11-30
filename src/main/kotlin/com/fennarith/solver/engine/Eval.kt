@@ -90,6 +90,37 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
         "sinh" -> { need(1); Math.sinh(a0) }
         "cosh" -> { need(1); Math.cosh(a0) }
         "tanh" -> { need(1); Math.tanh(a0) }
+        "asinh" -> { need(1); Math.log(a0 + Math.sqrt(a0 * a0 + 1)) }
+        "acosh" -> { need(1); if (a0 < 1) fail("acosh needs a number of at least 1."); Math.log(a0 + Math.sqrt(a0 * a0 - 1)) }
+        "atanh" -> { need(1); if (a0 <= -1 || a0 >= 1) fail("atanh needs a number strictly between −1 and 1."); 0.5 * Math.log((1 + a0) / (1 - a0)) }
+        "ncr", "npr" -> {
+            need(2)
+            val nn = a0; val r = args[1]
+            if (!nearInt(nn) || !nearInt(r) || nn < 0 || r < 0) fail("${n.n}(n, r) needs whole numbers n ≥ 0 and r ≥ 0.")
+            val ni = Math.round(nn); val ri = Math.round(r)
+            if (ri > ni) 0.0 else {
+                val k = if (n.n == "ncr") minOf(ri, ni - ri) else ri
+                var acc = 1.0
+                for (i in 0 until k) acc = if (n.n == "ncr") acc * (ni - i) / (i + 1) else acc * (ni - i)
+                if (!acc.isFinite()) fail("That count is too large to show.")
+                Math.rint(acc)
+            }
+        }
+        "mod" -> {
+            need(2)
+            val m = args[1]
+            if (m == 0.0) fail("mod by 0 is undefined.")
+            a0 - m * Math.floor(a0 / m)
+        }
+        "root" -> {
+            need(2)
+            val k = args[1]
+            if (k == 0.0) fail("The 0th root is undefined.")
+            if (a0 < 0) {
+                if (nearInt(k) && Math.round(k) % 2L != 0L) -Math.pow(-a0, 1 / k)
+                else fail("An even root of a negative number isn't real.")
+            } else Math.pow(a0, 1 / k)
+        }
         "ln" -> { need(1); if (a0 <= 0) fail("ln needs a positive number."); Math.log(a0) }
         "log2" -> { need(1); if (a0 <= 0) fail("log2 needs a positive number."); Math.log(a0) / Math.log(2.0) }
         "log" -> when (args.size) {

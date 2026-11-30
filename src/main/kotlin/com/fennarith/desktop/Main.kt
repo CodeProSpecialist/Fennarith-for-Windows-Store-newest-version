@@ -55,6 +55,9 @@ private class Desktop {
     private val deskOutput = outputArea()
     private val toolOutput = outputArea()
     private var lastPlot: Plots? = null
+    private var deskCalculate: () -> Unit = {}
+    private var toolsRun: JButton? = null
+    private var graphPlot: JButton? = null
 
     fun show() {
         javaClass.getResource("/fennarith.png")?.let { frame.iconImage = ImageIcon(it).image }
@@ -73,6 +76,14 @@ private class Desktop {
         tabs.addTab("  College Math  ", collegeMath())
         frame.contentPane.add(tabs)
         LastInput.target = source
+        KeypadHub.owner = frame
+        KeypadHub.calculate = {
+            when (tabs.selectedIndex) {
+                0 -> deskCalculate()
+                1 -> toolsRun?.doClick()
+                2 -> graphPlot?.doClick()
+            }
+        }
         frame.isVisible = true
         source.requestFocusInWindow()
     }
@@ -135,17 +146,28 @@ private class Desktop {
         }
         val calculate = {
             val expression = source.text
+            // "Solve" needs an equation or inequality; otherwise pick the action that fits what was typed.
+            if (action.selectedItem == Action.SOLVE && !Regex("[=<>≤≥]").containsMatchIn(expression) && expression.isNotBlank()) {
+                action.selectedItem = actionsFor(expression).first()
+            }
             val selected = action.selectedItem as Action
             val mode = units
             if (run.isEnabled) {
                 plot.isEnabled = false
                 compute(run, deskOutput, { runAction(selected, expression, mode) }, onResult = { work ->
+                    if (selected == Action.EVALUATE) KeypadHub.answer = work.result.substringAfterLast("≈").trim()
                     lastPlot = work.plots
                     plot.isEnabled = lastPlot != null
                 })
             }
         }
         run.addActionListener { calculate() }
+        deskCalculate = calculate
+        KeypadHub.setAction = { a ->
+            tabs.selectedIndex = 0
+            action.selectedItem = a
+            calculate()
+        }
         val shortcut = KeyStroke.getKeyStroke(KeyEvent.VK_ENTER, InputEvent.CTRL_DOWN_MASK)
         source.inputMap.put(shortcut, "calculate")
         source.actionMap.put("calculate", object : AbstractAction() {
@@ -211,6 +233,18 @@ private class Desktop {
             form.repaint()
         }
         selection.addActionListener { update() }
+        toolsRun = run
+        KeypadHub.openTool = { id ->
+            val index = TOOLS.indexOfFirst { it.id == id }
+            if (index >= 0) {
+                val typed = source.text.trim()
+                selection.selectedIndex = index
+                // Carry the expression from the Solve tab into the tool's first box.
+                if (typed.isNotEmpty() && !typed.contains("=") && fields.isNotEmpty()) fields[0].text = typed
+                tabs.selectedIndex = 1
+                fields.firstOrNull()?.requestFocusInWindow()
+            }
+        }
         run.addActionListener {
             val tool = TOOLS[selection.selectedIndex]
             val inputs = fields.map { it.text }
@@ -237,6 +271,7 @@ private class Desktop {
 
     private fun graphTab(): JPanel {
         val plot = primaryButton("Plot")
+        graphPlot = plot
         val draw = {
             val mode = if (graphAngle.selectedIndex == 1) Angle.DEG else Angle.RAD
             drawGraph(graphInput.text.split(';'), mode)
@@ -433,68 +468,227 @@ private object LastInput {
     }
 }
 
-/**
- * Clickable buttons for math that a computer keyboard lacks: π, √, powers,
- * trig and logs. Functions wrap any selected text and leave the caret
- * inside the parentheses. Buttons never take focus, so typing continues.
- */
-private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
-    private val compactKeys = compact
-    private data class Key(val label: String, val insert: String, val back: Int = 0, val tip: String)
+/** Hooks the keypad uses to reach the rest of the window. */
+private object KeypadHub {
+    var owner: JFrame? = null
+    var calculate: () -> Unit = {}
+    var setAction: (Action) -> Unit = {}
+    var openTool: (String) -> Unit = {}
+    var answer: String? = null
+    val docked = mutableListOf<Keypad>()
+    var floating: JDialog? = null
 
-    private val groups = listOf(
-        "Symbols" to listOf(
-            Key("π", "pi", tip = "pi"), Key("e", "e", tip = "Euler's number"), Key("∞", "inf", tip = "infinity, for limits and integrals"),
-            Key("θ", "theta", tip = "theta"), Key("( )", "()", 1, "parentheses"), Key(";", "; ", tip = "separate several graphs"),
-        ),
-        "Powers & roots" to listOf(
-            Key("x²", "^2", tip = "square"), Key("x³", "^3", tip = "cube"), Key("xʸ", "^", tip = "power"),
-            Key("x⁻¹", "^(-1)", tip = "reciprocal"), Key("√", "sqrt()", 1, "square root"), Key("∛", "cbrt()", 1, "cube root"),
-            Key("|x|", "abs()", 1, "absolute value"), Key("n!", "!", tip = "factorial"),
-        ),
-        "Trig" to listOf(
-            Key("sin", "sin()", 1, "sine"), Key("cos", "cos()", 1, "cosine"), Key("tan", "tan()", 1, "tangent"),
-            Key("sec", "sec()", 1, "secant"), Key("csc", "csc()", 1, "cosecant"), Key("cot", "cot()", 1, "cotangent"),
-            Key("sin⁻¹", "asin()", 1, "inverse sine"), Key("cos⁻¹", "acos()", 1, "inverse cosine"), Key("tan⁻¹", "atan()", 1, "inverse tangent"),
-        ),
-        "Logs & exp" to listOf(
-            Key("ln", "ln()", 1, "natural log"), Key("log", "log()", 1, "log base 10"), Key("logₐ", "log(, )", 3, "log with a base: log(x, base)"),
-            Key("eˣ", "exp()", 1, "e to a power"), Key("sinh", "sinh()", 1, "hyperbolic sine"), Key("cosh", "cosh()", 1, "hyperbolic cosine"),
-        ),
-    )
+    /** Shows the keypad in its own always-on-top window and hides the docked copies to free space. */
+    fun popOut() {
+        floating?.let { it.toFront(); return }
+        val pad = Keypad(compact = false, floating = true)
+        val dialog = JDialog(owner, "Fennarith Math Keyboard", false).apply {
+            // The keyboard window never takes focus, so keys type into the main window.
+            focusableWindowState = false
+            isAlwaysOnTop = true
+            defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
+            contentPane.add(pad)
+            pack()
+            val o = owner
+            if (o != null) setLocation(o.x + o.width - width - 20, o.y + o.height - height - 20)
+            addWindowListener(object : java.awt.event.WindowAdapter() {
+                override fun windowClosed(e: java.awt.event.WindowEvent) = dockBack()
+            })
+        }
+        floating = dialog
+        docked.forEach { it.isVisible = false; relayout(it) }
+        dialog.isVisible = true
+    }
+
+    fun dockBack() {
+        floating?.let { val d = it; floating = null; if (d.isDisplayable) d.dispose() }
+        docked.forEach { it.isVisible = true; relayout(it) }
+    }
+
+    /** Lets the worked-solution pane take, or give back, the keyboard's space. */
+    private fun relayout(pad: Keypad) {
+        pad.parent?.revalidate()
+        (SwingUtilities.getAncestorOfClass(JSplitPane::class.java, pad) as? JSplitPane)?.let { split ->
+            SwingUtilities.invokeLater { split.resetToPreferredSizes() }
+        }
+    }
+}
+
+/**
+ * A full scientific calculator keypad, in four pages: Basic, Scientific,
+ * Calculus and Constants & units. Keys type into the box last clicked,
+ * functions wrap any selected text and leave the caret inside the
+ * parentheses, and keys never take focus, so typing continues.
+ */
+private class Keypad(compact: Boolean = false, floating: Boolean = false) : JPanel(BorderLayout()) {
+    private sealed interface K { val label: String; val tip: String }
+    private data class Ins(override val label: String, val text: String, val back: Int = 0, override val tip: String) : K
+    private data class Do(override val label: String, override val tip: String, val run: (Keypad) -> Unit) : K
+
+    private companion object {
+        fun f(label: String, name: String, tip: String) = Ins(label, "$name()", 1, tip)
+        fun c(label: String, value: String, tip: String) = Ins(label, "($value)", 0, tip)
+
+        val BASIC: List<List<K>> = listOf(
+            listOf(Ins("7", "7", tip = "7"), Ins("8", "8", tip = "8"), Ins("9", "9", tip = "9"), Ins("÷", "/", tip = "divide"),
+                Ins("(", "(", tip = "open parenthesis"), Ins(")", ")", tip = "close parenthesis"),
+                Do("◀", "move cursor left") { it.move(-1) }, Do("▶", "move cursor right") { it.move(1) },
+                Do("⌫", "delete the character before the cursor") { it.backspace() }, Do("C", "clear this box") { it.clearBox() }),
+            listOf(Ins("4", "4", tip = "4"), Ins("5", "5", tip = "5"), Ins("6", "6", tip = "6"), Ins("×", "*", tip = "multiply"),
+                Ins("x²", "^2", tip = "square"), Ins("√", "sqrt()", 1, "square root"), Ins("π", "pi", tip = "pi"),
+                Ins("e", "e", tip = "Euler's number 2.71828…"), Ins("%", "%", tip = "percent"),
+                Do("Ans", "insert the last evaluated answer") { k -> KeypadHub.answer?.let { k.insert(it, 0) } }),
+            listOf(Ins("1", "1", tip = "1"), Ins("2", "2", tip = "2"), Ins("3", "3", tip = "3"), Ins("−", "-", tip = "subtract"),
+                Ins("xʸ", "^", tip = "power"), Ins("x⁻¹", "^(-1)", tip = "reciprocal 1/x"), Do("±", "change sign") { it.negate() },
+                Ins("EE", "e", tip = "times ten to a power: 6.02EE23 is 6.02 × 10²³ (type digits right after)"),
+                Ins("x", "x", tip = "the variable x"), Ins("y", "y", tip = "the variable y")),
+            listOf(Ins("0", "0", tip = "0"), Ins(".", ".", tip = "decimal point"), Ins(",", ", ", tip = "separate function inputs"),
+                Ins("+", "+", tip = "add"), Ins("=", " = ", tip = "equals sign for an equation"),
+                Ins("<", " < ", tip = "less than"), Ins("≤", " <= ", tip = "less than or equal"),
+                Ins(">", " > ", tip = "greater than"), Ins("≥", " >= ", tip = "greater than or equal"),
+                Do("Enter", "calculate (Ctrl+Enter)") { KeypadHub.calculate() }),
+        )
+
+        val SCIENTIFIC: List<List<K>> = listOf(
+            listOf(f("sin", "sin", "sine"), f("cos", "cos", "cosine"), f("tan", "tan", "tangent"),
+                f("sec", "sec", "secant"), f("csc", "csc", "cosecant"), f("cot", "cot", "cotangent"),
+                f("sinh", "sinh", "hyperbolic sine"), f("cosh", "cosh", "hyperbolic cosine"), f("tanh", "tanh", "hyperbolic tangent")),
+            listOf(f("sin⁻¹", "asin", "inverse sine"), f("cos⁻¹", "acos", "inverse cosine"), f("tan⁻¹", "atan", "inverse tangent"),
+                f("sinh⁻¹", "asinh", "inverse hyperbolic sine"), f("cosh⁻¹", "acosh", "inverse hyperbolic cosine"),
+                f("tanh⁻¹", "atanh", "inverse hyperbolic tangent"),
+                Ins("°→rad", "*pi/180", tip = "convert degrees to radians"), Ins("rad→°", "*180/pi", tip = "convert radians to degrees"),
+                Ins("θ", "theta", tip = "theta")),
+            listOf(f("ln", "ln", "natural log"), f("log", "log", "log base 10"), f("log₂", "log2", "log base 2"),
+                Ins("logₐ", "log(, )", 3, "log with any base: log(x, base)"), f("eˣ", "exp", "e to a power"),
+                Ins("10ˣ", "10^()", 1, "10 to a power"), Ins("x³", "^3", tip = "cube"), f("∛", "cbrt", "cube root"),
+                Ins("ʸ√x", "root(, )", 3, "nth root: root(x, n)")),
+            listOf(f("|x|", "abs", "absolute value"), Ins("n!", "!", tip = "factorial"),
+                Ins("nCr", "ncr(, )", 3, "combinations: ncr(n, r)"), Ins("nPr", "npr(, )", 3, "permutations: npr(n, r)"),
+                Ins("mod", "mod(, )", 3, "remainder: mod(a, m)"), f("⌊x⌋", "floor", "round down"), f("⌈x⌉", "ceil", "round up"),
+                f("round", "round", "round to nearest"), f("sign", "sign", "sign: −1, 0 or 1")),
+        )
+
+        val CALCULUS: List<List<K>> = listOf(
+            listOf(Do("d/dx", "differentiate the Solve box") { KeypadHub.setAction(Action.DIFFERENTIATE) },
+                Do("∫ dx", "antiderivative of the Solve box") { KeypadHub.setAction(Action.INTEGRATE) },
+                Do("Solve", "solve the equation in the Solve box") { KeypadHub.setAction(Action.SOLVE) },
+                Do("Evaluate", "work out the value") { KeypadHub.setAction(Action.EVALUATE) },
+                Do("Simplify", "collect like terms") { KeypadHub.setAction(Action.SIMPLIFY) },
+                Do("Expand", "multiply it out") { KeypadHub.setAction(Action.EXPAND) },
+                Do("Factor", "write it as a product") { KeypadHub.setAction(Action.FACTOR) }),
+            listOf(Do("d²/dx²", "second derivative tool") { KeypadHub.openTool("deriv2") },
+                Do("∫ₐᵇ", "definite integral tool") { KeypadHub.openTool("integral") },
+                Do("∫ to ∞", "improper integral tool") { KeypadHub.openTool("improper") },
+                Do("lim", "limit tool") { KeypadHub.openTool("limit") },
+                Do("Σ series", "infinite series tool") { KeypadHub.openTool("series") },
+                Do("Taylor", "Taylor polynomial tool") { KeypadHub.openTool("taylor") },
+                Do("Radius", "power series interval of convergence") { KeypadHub.openTool("radius") }),
+            listOf(Do("Arc / Volume", "arc length, volumes, surface area, polar and parametric") { KeypadHub.openTool("calc2app") },
+                Ins("∞", "inf", tip = "infinity, for limits and integrals"), Ins("x", "x", tip = "variable x"),
+                Ins("n", "n", tip = "series index n"), Ins("t", "t", tip = "parameter t"),
+                Ins(";", "; ", tip = "separate several graphs or parametric x(t); y(t)"), Ins("φ", "phi", tip = "golden ratio")),
+            listOf(Ins("e^(-x²)", "exp(-x^2)", tip = "Gaussian"), Ins("1/x", "1/x", tip = "reciprocal of x"),
+                Ins("√(1−x²)", "sqrt(1-x^2)", tip = "unit semicircle"), Ins("sin x/x", "sin(x)/x", tip = "sinc"),
+                Ins("x·eˣ", "x*exp(x)", tip = "integration by parts example"), Ins("(1+1/n)ⁿ", "(1+1/n)^n", tip = "limit defining e"),
+                Ins("1/n²", "1/n^2", tip = "Basel series term")),
+        )
+
+        val CONSTANTS: List<List<K>> = listOf(
+            listOf(Ins("π", "pi", tip = "pi 3.14159…"), Ins("e", "e", tip = "Euler's number 2.71828…"), Ins("φ", "phi", tip = "golden ratio 1.61803…"),
+                Ins("τ", "tau", tip = "tau = 2π"), c("c", "299792458", "speed of light, m/s"),
+                c("g", "9.80665", "standard gravity, m/s²"), c("G", "6.6743e-11", "gravitational constant, N·m²/kg²"),
+                c("h", "6.62607015e-34", "Planck constant, J·s"), c("ħ", "1.054571817e-34", "reduced Planck constant, J·s")),
+            listOf(c("kB", "1.380649e-23", "Boltzmann constant, J/K"), c("NA", "6.02214076e23", "Avogadro constant, 1/mol"),
+                c("R", "8.314462618", "gas constant, J/(mol·K)"), c("qe", "1.602176634e-19", "elementary charge, C"),
+                c("me", "9.1093837015e-31", "electron mass, kg"), c("mp", "1.67262192369e-27", "proton mass, kg"),
+                c("mn", "1.67492749804e-27", "neutron mass, kg"), c("u", "1.6605390666e-27", "atomic mass unit, kg"),
+                c("a₀", "5.29177210903e-11", "Bohr radius, m")),
+            listOf(c("ε₀", "8.8541878128e-12", "vacuum permittivity, F/m"), c("μ₀", "1.25663706212e-6", "vacuum permeability, N/A²"),
+                c("kₑ", "8.9875517923e9", "Coulomb constant, N·m²/C²"), c("σ", "5.670374419e-8", "Stefan–Boltzmann, W/(m²·K⁴)"),
+                c("F", "96485.33212", "Faraday constant, C/mol"), c("R∞", "10973731.56816", "Rydberg constant, 1/m"),
+                c("atm", "101325", "standard atmosphere, Pa"), c("eV", "1.602176634e-19", "electronvolt, J"),
+                c("0 K", "273.15", "0 °C in kelvin")),
+            listOf(Ins("in→cm", "*2.54", tip = "inches to centimetres"), Ins("ft→m", "*0.3048", tip = "feet to metres"),
+                Ins("mi→km", "*1.609344", tip = "miles to kilometres"), Ins("lb→kg", "*0.45359237", tip = "pounds to kilograms"),
+                Ins("gal→L", "*3.785411784", tip = "US gallons to litres"), Ins("cal→J", "*4.184", tip = "calories to joules"),
+                Ins("hp→W", "*745.69987", tip = "horsepower to watts"), Ins("psi→Pa", "*6894.757293", tip = "psi to pascals"),
+                Ins("°→rad", "*pi/180", tip = "degrees to radians")),
+        )
+    }
 
     init {
-        border = BorderFactory.createTitledBorder("Math keypad")
-        val keyFont = font.deriveFont(Font.BOLD, if (compact) 17f else 20f)
-        var y = 0
-        for ((name, keys) in groups) {
-            add(JLabel(name), GridBagConstraints().apply { gridx = 0; gridy = y; anchor = GridBagConstraints.WEST; insets = if (compact) Insets(1, 6, 1, 10) else Insets(3, 6, 3, 10) })
-            val line = JPanel(java.awt.GridLayout(1, 0, 6, 0))
-            for (k in keys) line.add(keyButton(k.label, k.tip, keyFont) { insert(k.insert, k.back) })
-            if (name == "Symbols") {
-                line.add(keyButton("◀", "move cursor left", keyFont) { move(-1) })
-                line.add(keyButton("▶", "move cursor right", keyFont) { move(1) })
-                line.add(keyButton("⌫", "delete the character before the cursor", keyFont) { backspace() })
+        val keyFont = font.deriveFont(Font.BOLD, if (compact) 16f else 19f)
+        val pages = JTabbedPane()
+        listOf("Basic" to BASIC, "Scientific" to SCIENTIFIC, "Calculus" to CALCULUS, "Constants & units" to CONSTANTS)
+            .forEach { (name, rows) -> pages.addTab(name, grid(rows, keyFont, compact)) }
+        pages.isFocusable = false
+        val header = JPanel(BorderLayout()).apply {
+            add(JLabel("  Math keyboard — hover a key to see what it does").apply { font = font.deriveFont(Font.BOLD) }, BorderLayout.WEST)
+            val toggle = object : JButton(if (floating) "Put Keyboard Back in Window" else "Pop Out Math Keyboard ⧉") {
+                // Painted by hand so the bright colour shows on every Windows theme.
+                override fun paintComponent(g: Graphics) {
+                    val g2 = g.create() as Graphics2D
+                    g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+                    g2.color = when {
+                        model.isPressed -> Color(230, 170, 20)
+                        model.isRollover -> Color(255, 226, 110)
+                        else -> Color(255, 205, 40)
+                    }
+                    g2.fillRoundRect(0, 0, width - 1, height - 1, 14, 14)
+                    g2.color = Color(140, 95, 0)
+                    g2.drawRoundRect(0, 0, width - 1, height - 1, 14, 14)
+                    g2.dispose()
+                    super.paintComponent(g)
+                }
+            }.apply {
+                isBorderPainted = false
+                isRolloverEnabled = true
+                font = font.deriveFont(Font.BOLD, font.size2D * 1.05f)
+                isFocusable = false
+                foreground = Color(20, 20, 20)
+                isOpaque = false
+                isContentAreaFilled = false
+                border = BorderFactory.createEmptyBorder(7, 16, 7, 16)
+                toolTipText = if (floating) "Dock the keyboard back into the main window"
+                    else "Open the math keyboard in its own window that stays on top and can be moved anywhere"
+                addActionListener {
+                    if (floating) KeypadHub.dockBack() else KeypadHub.popOut()
+                }
             }
-            add(line, GridBagConstraints().apply {
-                gridx = 1; gridy = y; weightx = 1.0; fill = GridBagConstraints.HORIZONTAL; insets = if (compact) Insets(1, 0, 1, 6) else Insets(3, 0, 3, 6)
-            })
-            y++
+            add(toggle, BorderLayout.EAST)
+        }
+        add(header, BorderLayout.NORTH)
+        add(pages, BorderLayout.CENTER)
+        border = BorderFactory.createEmptyBorder(4, 0, 0, 0)
+        if (!floating) KeypadHub.docked += this
+    }
+
+    private fun grid(rows: List<List<K>>, keyFont: java.awt.Font, compact: Boolean) = JPanel(java.awt.GridLayout(rows.size, 1, 0, if (compact) 2 else 4)).apply {
+        border = BorderFactory.createEmptyBorder(4, 4, 4, 4)
+        for (r in rows) {
+            val line = JPanel(java.awt.GridLayout(1, 0, 5, 0))
+            for (k in r) line.add(keyButton(k, keyFont, compact))
+            add(line)
         }
     }
 
-    private fun keyButton(label: String, tip: String, keyFont: java.awt.Font, onClick: () -> Unit) = JButton(label).apply {
+    private fun keyButton(k: K, keyFont: java.awt.Font, compact: Boolean) = JButton(k.label).apply {
         font = keyFont
         isFocusable = false
-        toolTipText = tip
-        margin = if (compactKeys) Insets(2, 3, 2, 3) else Insets(6, 4, 6, 4)
-        accessibleContext.accessibleName = tip
-        addActionListener { onClick() }
+        toolTipText = when (k) { is Ins -> "${k.tip}  →  inserts ${k.text}"; else -> k.tip }
+        margin = if (compact) Insets(2, 2, 2, 2) else Insets(6, 3, 6, 3)
+        accessibleContext.accessibleName = k.tip
+        addActionListener {
+            when (k) {
+                is Ins -> insert(k.text, k.back)
+                is Do -> k.run(this@Keypad)
+            }
+        }
     }
 
     private fun target(): javax.swing.text.JTextComponent? = LastInput.target?.takeIf { it.isShowing && it.isEditable }
 
-    private fun insert(text: String, back: Int) {
+    fun insert(text: String, back: Int) {
         val t = target() ?: return
         val selected = t.selectedText
         if (back > 0 && !selected.isNullOrEmpty()) {
@@ -505,19 +699,36 @@ private class Keypad(compact: Boolean = false) : JPanel(GridBagLayout()) {
             t.replaceSelection(text)
             t.caretPosition = (t.caretPosition - back).coerceAtLeast(0)
         }
-        t.requestFocusInWindow()
+        focusBack(t)
     }
 
-    private fun move(delta: Int) {
+    fun move(delta: Int) {
         val t = target() ?: return
         t.caretPosition = (t.caretPosition + delta).coerceIn(0, t.document.length)
-        t.requestFocusInWindow()
+        focusBack(t)
     }
 
-    private fun backspace() {
+    fun backspace() {
         val t = target() ?: return
         if (!t.selectedText.isNullOrEmpty()) t.replaceSelection("")
         else if (t.caretPosition > 0) t.document.remove(t.caretPosition - 1, 1)
+        focusBack(t)
+    }
+
+    fun clearBox() {
+        val t = target() ?: return
+        t.text = ""
+        focusBack(t)
+    }
+
+    fun negate() {
+        val t = target() ?: return
+        val selected = t.selectedText
+        if (!selected.isNullOrEmpty()) t.replaceSelection("-($selected)") else t.replaceSelection("-")
+        focusBack(t)
+    }
+
+    private fun focusBack(t: javax.swing.text.JTextComponent) {
         t.requestFocusInWindow()
     }
 }
