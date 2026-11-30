@@ -150,7 +150,7 @@ private class Desktop(private val store: StoreAccess) {
         add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 8, 0)).apply {
             isOpaque = false
             add(PillButton("💡 Show Tips") { showTips() }.apply { toolTipText = "Tips for the page you are on" })
-            add(PillButton("➡ Helpful Next Step info", primary = true) { nextStep.next(currentProblem()) }.apply {
+            add(PillButton("➡ Helpful Next Step info", primary = true) { nextStep.open(tabs.getTitleAt(tabs.selectedIndex)) }.apply {
                 toolTipText = "Reveal the next step of the problem you are working on, one step at a time"
             })
             add(PillButton("⚙") { selectPage("Settings") }.apply { toolTipText = "Settings" })
@@ -160,7 +160,28 @@ private class Desktop(private val store: StoreAccess) {
     private val navButtons = mutableListOf<Pair<String, JButton>>()
     private var tutorScreenRef: TutorScreen? = null
     private var dashboardRef: Dashboard? = null
-    private val nextStep by lazy { NextStepHelper({ frame }, { units }) }
+    private val nextStep by lazy { NextStepHelper({ frame }, { units }, ::stepTask) }
+    private var collegeCurrent: (() -> Pair<String, CollegeProblem>)? = null
+    private var toolsCurrent: (() -> String)? = null
+
+    /** What the Helpful Next Step window walks through for each screen. */
+    private fun stepTask(screen: String): StepTask? {
+        fun typed(text: String?): StepTask? {
+            val src = text?.trim().orEmpty().ifEmpty { return null }
+            return StepTask(src) { runAction(actionsFor(src).first(), src, units) }
+        }
+        return when (screen) {
+            "Solve" -> typed(source.text.ifBlank { feed.entries.lastOrNull()?.input })
+            "Calculator" -> typed(dashboardRef?.solverText?.invoke())
+            "Math Tutor" -> typed(tutorScreenRef?.problemText())
+            "Tools" -> typed(toolsCurrent?.invoke())
+            "Graphing" -> graphInput.text.split(';').firstOrNull { it.isNotBlank() }?.trim()?.let { f ->
+                typed(if (f.contains('=')) f else "$f = 0")
+            }
+            "College Math" -> collegeCurrent?.invoke()?.let { (label, problem) -> StepTask(label, problem.solve) }
+            else -> null
+        }
+    }
 
     /** The problem the student is working on, on whichever page is showing. */
     private fun currentProblem(): String = when (tabs.getTitleAt(tabs.selectedIndex)) {
@@ -245,6 +266,7 @@ private class Desktop(private val store: StoreAccess) {
         val solve = primaryButton("Show solution")
         (number.editor as? JSpinner.DefaultEditor)?.textField?.columns = 4
         fun selected() = COLLEGE_COURSES[courses.selectedIndex].problem(number.value as Int)
+        collegeCurrent = { "${COLLEGE_COURSES[courses.selectedIndex].name} #${number.value}" to selected() }
         fun refresh() {
             val course = COLLEGE_COURSES[courses.selectedIndex]
             prompt.text = "${course.family}\n\n${selected().prompt}"
@@ -626,6 +648,7 @@ private class Desktop(private val store: StoreAccess) {
         val selection = JComboBox(TOOLS.map { "${it.group} • ${it.name}" }.toTypedArray())
         val form = JPanel(GridBagLayout())
         val fields = mutableListOf<javax.swing.text.JTextComponent>()
+        toolsCurrent = { fields.firstOrNull()?.text.orEmpty() }
         val choices = JComboBox<String>()
         val run = primaryButton("Calculate")
         val description = heading("")

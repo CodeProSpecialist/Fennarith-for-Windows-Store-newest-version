@@ -209,7 +209,7 @@ class StudyTimer(private val owner: () -> JFrame?, private val label: JLabel, pr
     }
 }
 
-const val TYPING_HELP = """<html><body style='width:420px'>
+val TYPING_HELP = """<html><body style='width:420px'>
 <h3>How to type a problem</h3>
 <table cellpadding='3'>
 <tr><td><b>2x + 3 = 11</b></td><td>an equation (has =) — press Enter to solve</td></tr>
@@ -222,19 +222,31 @@ const val TYPING_HELP = """<html><body style='width:420px'>
 <tr><td><b>x*exp(x)</b> then <b>∫</b></td><td>integrals: type the function, press ∫</td></tr>
 </table>
 <p><b>Enter</b> solves &nbsp;·&nbsp; <b>Shift+Enter</b> new line &nbsp;·&nbsp; the keypad has every symbol.</p>
-</body></html>"""
+</body></html>""".replace("\n", "")
 
 /**
  * Next Step: reveals the solution one step at a time, so a student can try
  * each step on paper before peeking at the next. A small window that stays
  * on top; a new problem starts again from step 1.
  */
-class NextStepHelper(private val owner: () -> JFrame, private val units: () -> Angle) {
+/** One problem the Helpful Next Step window can walk through. */
+class StepTask(val label: String, val work: () -> Work)
+
+/** Screens the Helpful Next Step window can help with. */
+val STEP_SCREENS = listOf("Calculator", "Solve", "Graphing", "Tools", "Math Tutor", "College Math")
+
+class NextStepHelper(
+    private val owner: () -> JFrame,
+    private val units: () -> Angle,
+    private val taskFor: (String) -> StepTask?,
+) {
     private var problem = ""
     private var steps: List<String> = emptyList()
     private var shown = 0
     private var work: Work? = null
     private var dialog: JDialog? = null
+    private var screen = "Solve"
+    private val chooser = JPanel(java.awt.GridLayout(0, 3, 6, 6))
     private val counter = JLabel(" ").apply { font = font.deriveFont(Font.BOLD, 16f); foreground = Ink.Muted }
     private val text = JTextArea().apply {
         isEditable = false; lineWrap = true; wrapStyleWord = true
@@ -242,45 +254,81 @@ class NextStepHelper(private val owner: () -> JFrame, private val units: () -> A
     }
     private val nextButton = JButton("Next step ▶")
 
-    fun next(current: String) {
-        val src = current.trim()
-        if (src.isEmpty()) {
-            JOptionPane.showMessageDialog(owner(), "Type a problem first, then press Helpful Next Step info to see how to start.", "Helpful Next Step info", JOptionPane.INFORMATION_MESSAGE)
-            return
+    /** Opens the window on the page the student is on, with buttons for the other pages. */
+    fun open(currentTab: String) {
+        val current = currentTab.takeIf { it in STEP_SCREENS }
+        chooser.removeAll()
+        val order = listOfNotNull(current) + STEP_SCREENS.filter { it != current }
+        val buttons = order.map { name ->
+            JButton(if (name == current) "★ $name" else name).apply {
+                isFocusable = false
+                putClientProperty("screen", name)
+                addActionListener { help(name) }
+                if (name == current) toolTipText = "The screen you are on"
+            }
         }
-        if (src != problem || work == null) {
-            problem = src
-            shown = 0
-            work = null
-            text.text = "Working…"
-            open()
-            object : SwingWorker<Work, Unit>() {
-                override fun doInBackground() = runAction(actionsFor(src).first(), src, units())
-                override fun done() {
-                    try {
-                        val w = get()
-                        work = w
-                        steps = w.lines + listOf("Answer:  ${w.result}")
-                        reveal()
-                    } catch (e: Exception) {
-                        val why = ((e as? java.util.concurrent.ExecutionException)?.cause as? MathError)?.message
-                        text.text = why ?: "Couldn't work out the steps for this problem."
-                        counter.text = problem
-                        nextButton.isEnabled = false
-                    }
-                }
-            }.execute()
-            return
-        }
-        open()
-        reveal()
+        buttons.forEach { chooser.add(it) }
+        show()
+        help(current ?: "Solve")
     }
+
+    private fun highlight() {
+        for (c in chooser.components) {
+            val b = c as? JButton ?: continue
+            val on = b.getClientProperty("screen") == screen
+            b.font = b.font.deriveFont(if (on) Font.BOLD else Font.PLAIN)
+            b.background = if (on) java.awt.Color(0x1F, 0x7A, 0x5C) else null
+            b.foreground = if (on) java.awt.Color.WHITE else null
+            b.isOpaque = on
+        }
+        chooser.revalidate(); chooser.repaint()
+    }
+
+    private fun help(name: String) {
+        screen = name
+        highlight()
+        val task = taskFor(name)
+        if (task == null) {
+            problem = ""; work = null; steps = emptyList()
+            counter.text = name
+            text.text = "There is no problem on the $name screen yet. Type one there, then press Helpful Next Step info."
+            nextButton.isEnabled = false
+            return
+        }
+        val key = "$name|${task.label}"
+        if (key == problem && work != null) { shown = 0; reveal(); return }
+        problem = key
+        shown = 0
+        work = null
+        steps = emptyList()
+        counter.text = "$name  ·  ${task.label}"
+        text.text = "Working…"
+        nextButton.isEnabled = false
+        object : SwingWorker<Work, Unit>() {
+            override fun doInBackground() = task.work()
+            override fun done() {
+                if (problem != key) return
+                try {
+                    val w = get()
+                    work = w
+                    steps = w.lines + listOf("Answer:  ${w.result}")
+                    reveal()
+                } catch (e: Exception) {
+                    val why = ((e as? java.util.concurrent.ExecutionException)?.cause as? MathError)?.message
+                    text.text = why ?: "Couldn't work out the steps for this problem."
+                    nextButton.isEnabled = false
+                }
+            }
+        }.execute()
+    }
+
+    private val label get() = problem.substringAfter('|')
 
     private fun reveal() {
         if (steps.isEmpty()) return
         shown = (shown + 1).coerceAtMost(steps.size)
         val last = shown == steps.size
-        counter.text = if (last) "The answer  ·  $problem" else "Step $shown of ${steps.size - 1}  ·  $problem"
+        counter.text = if (last) "The answer  ·  $label" else "Step $shown of ${steps.size - 1}  ·  $label"
         text.text = steps.take(shown).mapIndexed { i, s -> if (i == steps.size - 1) s else "${i + 1}.  $s" }.joinToString("\n\n")
         text.foreground = Ink.Chalk
         nextButton.isEnabled = !last
@@ -288,23 +336,23 @@ class NextStepHelper(private val owner: () -> JFrame, private val units: () -> A
         SwingUtilities.invokeLater { text.caretPosition = text.document.length }
     }
 
-    private fun open() {
+    private fun show() {
         val d = dialog ?: JDialog(owner(), "Helpful Next Step info", false).also { d ->
             d.isAlwaysOnTop = true
             nextButton.font = nextButton.font.deriveFont(Font.BOLD, 18f)
             nextButton.addActionListener { reveal() }
             val all = JButton("Show all steps").apply {
-                addActionListener { work?.let { showStepByStep(owner(), "All steps", problem, it) } }
+                addActionListener { work?.let { showStepByStep(owner(), "All steps", label, it) } }
             }
             val restart = JButton("Start over").apply { addActionListener { shown = 0; reveal() } }
             d.contentPane.add(JPanel(BorderLayout(0, 8)).apply {
                 border = BorderFactory.createEmptyBorder(12, 14, 12, 14)
-                add(counter, BorderLayout.NORTH)
+                add(JPanel(BorderLayout(0, 6)).apply { add(JLabel("Which screen do you need help with?").apply { font = font.deriveFont(Font.BOLD, 15f) }, BorderLayout.NORTH); add(chooser, BorderLayout.CENTER); add(counter, BorderLayout.SOUTH) }, BorderLayout.NORTH)
                 add(JScrollPane(text).apply { verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS }, BorderLayout.CENTER)
                 add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { add(restart); add(all); add(nextButton) }, BorderLayout.SOUTH)
             })
             d.rootPane.defaultButton = nextButton
-            d.setSize(560, 420)
+            d.setSize(640, 500)
             val o = owner()
             d.setLocation(o.x + o.width - d.width - 30, o.y + 120)
             dialog = d
