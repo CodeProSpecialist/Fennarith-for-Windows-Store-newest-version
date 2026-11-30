@@ -26,6 +26,9 @@ fun main() {
     SwingUtilities.invokeLater {
         UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName())
         scaleFonts(if (Screen.small) 1.2f else 1.4f)
+        // One calm page colour for the whole window, as in the design mockup.
+        UIManager.put("Panel.background", javax.swing.plaf.ColorUIResource(Ink.Desk))
+        UIManager.put("OptionPane.background", javax.swing.plaf.ColorUIResource(Ink.Desk))
         // The Store gatekeeper opens Fennarith once the license allows it:
         // at once for the MSI build, after the license check for the Store package.
         lateinit var store: StoreAccess
@@ -75,14 +78,35 @@ private class Desktop(private val store: StoreAccess) {
         frame.size = Dimension(minOf(1440, (usable.width * 0.96).toInt()), minOf(1000, (usable.height * 0.96).toInt()))
         frame.setLocation(usable.x + (usable.width - frame.width) / 2,
             usable.y + (usable.height - frame.height) / 2)
-        tabs.font = tabs.font.deriveFont(Font.BOLD, tabs.font.size2D * 1.1f)
-        tabs.addTab("  Solve  ", desk())
-        tabs.addTab("  Tools  ", tools())
-        tabs.addTab("  Graph  ", graphTab())
-        tabs.addTab("  Math Tutor  ", tutor())
-        tabs.addTab("  College Math  ", collegeMath())
-        tabs.addTab("  Settings  ", settings())
-        frame.contentPane.add(tabs)
+        // Pages keep their old positions (0-5) so every jump between them still works;
+        // the new pages follow. The nav bar shows them in the mockup's order.
+        tabs.addTab("Solve", desk())
+        tabs.addTab("Tools", tools())
+        tabs.addTab("Graphing", graphTab())
+        tabs.addTab("Math Tutor", tutor())
+        tabs.addTab("College Math", collegeMath())
+        tabs.addTab("Settings", settings())
+        tabs.addTab("Calculator", Dashboard({ units }, { text -> tabs.selectedIndex = 0; source.text = text; deskCalculate() }, { frame }).build())
+        tabs.addTab("Formulas", referenceSheet(FORMULAS_HTML) { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() })
+        tabs.addTab("Reference", referenceSheet(REFERENCE_HTML) { text -> tabs.selectedIndex = 0; source.text = text; source.requestFocusInWindow() })
+        // The page bar is drawn by the nav buttons below, not by the tabbed pane.
+        tabs.setUI(object : javax.swing.plaf.basic.BasicTabbedPaneUI() {
+            override fun calculateTabAreaHeight(placement: Int, runs: Int, maxHeight: Int) = 0
+            override fun paintTabArea(g: java.awt.Graphics, placement: Int, selected: Int) {}
+            override fun getContentBorderInsets(placement: Int) = Insets(0, 0, 0, 0)
+            override fun paintContentBorder(g: java.awt.Graphics, placement: Int, selected: Int) {}
+        })
+        frame.contentPane.add(JPanel(BorderLayout()).apply {
+            background = Ink.Desk
+            add(JPanel(BorderLayout()).apply {
+                background = Ink.Desk
+                add(header(), BorderLayout.NORTH)
+                add(navBar(), BorderLayout.SOUTH)
+            }, BorderLayout.NORTH)
+            add(tabs, BorderLayout.CENTER)
+            add(statusBar(), BorderLayout.SOUTH)
+        })
+        tabs.selectedIndex = 6
         LastInput.target = source
         KeypadHub.owner = frame
         KeypadHub.calculate = {
@@ -95,6 +119,101 @@ private class Desktop(private val store: StoreAccess) {
         frame.isVisible = true
         source.requestFocusInWindow()
         return frame
+    }
+
+    /** App icon, name and tagline, with Show Tips and a Settings shortcut, as in the mockup. */
+    private fun header(): JComponent = JPanel(BorderLayout(12, 0)).apply {
+        background = Color.WHITE
+        border = BorderFactory.createCompoundBorder(
+            BorderFactory.createMatteBorder(0, 0, 1, 0, Ink.Rule),
+            BorderFactory.createEmptyBorder(if (Screen.small) 6 else 10, 16, if (Screen.small) 6 else 10, 16))
+        val icon = javaClass.getResource("/fennarith.png")?.let {
+            val size = if (Screen.small) 40 else 52
+            JLabel(ImageIcon(ImageIcon(it).image.getScaledInstance(size, size, java.awt.Image.SCALE_SMOOTH)))
+        } ?: JLabel()
+        add(icon, BorderLayout.WEST)
+        add(JPanel(java.awt.GridLayout(2, 1)).apply {
+            isOpaque = false
+            add(JLabel("Fennarith Algebra Solver Pro").apply {
+                font = font.deriveFont(Font.BOLD, if (Screen.small) 22f else 28f); foreground = Color(0x0B, 0x2A, 0x5B)
+            })
+            add(JLabel("Your all-in-one algebra, calculus and college math assistant.").apply { foreground = Ink.Muted })
+        }, BorderLayout.CENTER)
+        add(JPanel(java.awt.FlowLayout(java.awt.FlowLayout.TRAILING, 8, 0)).apply {
+            isOpaque = false
+            add(PillButton("💡 Show Tips") { showTips() }.apply { toolTipText = "Tips for the page you are on" })
+            add(PillButton("⚙") { selectPage("Settings") }.apply { toolTipText = "Settings" })
+        }, BorderLayout.EAST)
+    }
+
+    private val navButtons = mutableListOf<Pair<String, JButton>>()
+
+    private fun selectPage(title: String) {
+        val i = (0 until tabs.tabCount).firstOrNull { tabs.getTitleAt(it) == title } ?: return
+        tabs.selectedIndex = i
+    }
+
+    /** The page bar: rounded buttons, the current page filled navy, like the mockup's tab row. */
+    private fun navBar(): JComponent {
+        val order = listOf(
+            "Calculator" to "▦", "Solve" to "✎", "Graphing" to "📈", "Tools" to "🧰", "Math Tutor" to "🎓",
+            "College Math" to "🏛", "Formulas" to "∑", "Reference" to "📖", "Settings" to "⚙",
+        )
+        val bar = JPanel(java.awt.GridLayout(1, 0, 6, 0)).apply {
+            background = Ink.Desk
+            border = BorderFactory.createEmptyBorder(8, 12, 8, 12)
+        }
+        for ((title, icon) in order) {
+            val b = object : JButton(if (Screen.small) title else "$icon  $title") {
+                override fun paintComponent(g: java.awt.Graphics) {
+                    val on = tabs.selectedIndex >= 0 && tabs.getTitleAt(tabs.selectedIndex) == title
+                    val g2 = antialias(g)
+                    g2.color = when { on -> Color(0x0B, 0x2A, 0x5B); model.isRollover -> Color(0xE8, 0xEE, 0xF6); else -> Color.WHITE }
+                    g2.fillRoundRect(0, 0, width - 1, height - 1, 14, 14)
+                    if (!on) { g2.color = Ink.Rule; g2.drawRoundRect(0, 0, width - 1, height - 1, 14, 14) }
+                    g2.dispose()
+                    foreground = if (on) Color.WHITE else Ink.Chalk
+                    paintLabel(g)
+                }
+            }.apply {
+                isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false; isRolloverEnabled = true
+                font = font.deriveFont(Font.BOLD, font.size2D * (if (Screen.small) 0.82f else 0.9f))
+                border = BorderFactory.createEmptyBorder(8, 6, 8, 6)
+                toolTipText = title
+                addActionListener { selectPage(title) }
+            }
+            navButtons += title to b
+            bar.add(b)
+        }
+        tabs.addChangeListener { navButtons.forEach { it.second.repaint() } }
+        return bar
+    }
+
+    /** Ready · last result · mode · precision, like the mockup's status bar. */
+    private fun statusBar(): JComponent {
+        val left = JLabel()
+        fun refresh() {
+            left.text = "✔ Ready   |   Last Result: ${AppState.lastResult.let { if (it.length > 34) it.take(32) + "…" else it }}   |   Mode: Real Numbers · " +
+                (if (units == Angle.DEG) "Degrees" else "Radians") + "   |   Precision: ${AppState.precision} decimals"
+        }
+        AppState.statusListener = { SwingUtilities.invokeLater { refresh() } }
+        angle.addActionListener { refresh() }
+        refresh()
+        return JPanel(BorderLayout()).apply {
+            background = Color.WHITE
+            border = BorderFactory.createCompoundBorder(
+                BorderFactory.createMatteBorder(1, 0, 0, 0, Ink.Rule), BorderFactory.createEmptyBorder(5, 16, 5, 16))
+            add(left.apply { foreground = Ink.Muted }, BorderLayout.WEST)
+            add(JLabel("Built for college students ♡").apply { foreground = Ink.Muted }, BorderLayout.EAST)
+        }
+    }
+
+    private fun showTips() {
+        val page = tabs.getTitleAt(tabs.selectedIndex)
+        val tips = TIPS[page] ?: emptyList()
+        JOptionPane.showMessageDialog(frame,
+            "<html><body style='width:440px'><h3>Tips: $page</h3><ul>" + tips.joinToString("") { "<li style='margin-bottom:6px'>$it</li>" } + "</ul></body></html>",
+            "Show Tips", JOptionPane.INFORMATION_MESSAGE)
     }
 
     private fun collegeMath(): JPanel {
@@ -142,7 +261,7 @@ private class Desktop(private val store: StoreAccess) {
         verticalScrollBar.unitIncrement = 24
     }
     private val preview = JLabel(" ").apply {
-        foreground = Ink.Neon
+        foreground = Neon.Green
         font = font.deriveFont(Font.BOLD, 18f)
     }
     private val actionRow = JPanel(java.awt.GridLayout(1, 0, 8, 0)).apply { isOpaque = false }
@@ -161,7 +280,7 @@ private class Desktop(private val store: StoreAccess) {
             // A vertical bar is always there: long equations scroll instead of vanishing.
             verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
-            border = RoundBorder(Ink.Neon, 2, 14)
+            border = RoundBorder(Neon.Green, 3, 16)
             // The visible part of the 800-line box; the always-on bar scrolls the rest.
             preferredSize = Dimension(440, if (Screen.small) 150 else 220)
             minimumSize = Dimension(240, 110)
@@ -210,7 +329,7 @@ private class Desktop(private val store: StoreAccess) {
         }
         timer.start()
         val right = JPanel(BorderLayout(0, 6)).apply {
-            background = Ink.Void
+            background = Neon.Night
             border = BorderFactory.createEmptyBorder(8, 10, 8, 10)
             add(JPanel(BorderLayout(0, 4)).apply {
                 isOpaque = false
@@ -218,7 +337,7 @@ private class Desktop(private val store: StoreAccess) {
                     isOpaque = false
                     add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
                         isOpaque = false
-                        add(heading("Problem #").apply { labelFor = problemNo })
+                        add(heading("Problem #").apply { labelFor = problemNo; foreground = Neon.Text })
                         add(problemNo)
                     }, BorderLayout.WEST)
                     add(angleToggle, BorderLayout.EAST)
@@ -234,10 +353,11 @@ private class Desktop(private val store: StoreAccess) {
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
             }, BorderLayout.NORTH)
-            add(Keypad(compact = Screen.small), BorderLayout.CENTER)
+            add(NeonKeypad(Screen.small, Keypad(compact = true)), BorderLayout.CENTER)
         }
         // The whole input side scrolls too, so nothing is ever out of reach on a small screen.
-        val rightScroll = JScrollPane(WidthTracking(right)).apply {
+        val rightScroll = JScrollPane(WidthTracking(right).apply { background = Neon.Night }).apply {
+            viewport.background = Neon.Night
             verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = BorderFactory.createEmptyBorder()
@@ -276,7 +396,8 @@ private class Desktop(private val store: StoreAccess) {
         actionRow.removeAll()
         actions.forEachIndexed { i, a ->
             val label = when (a) { Action.EVALUATE -> "= Evaluate"; Action.INEQUALITY -> "Solve"; else -> a.label }
-            actionRow.add(PillButton(label, primary = i == 0) { runEntry(a) }.apply {
+            actionRow.add(NeonKey(label, if (i == 0) Neon.Green else Neon.Cyan, 18f, a.hint) { runEntry(a) }.apply {
+                preferredSize = Dimension(120, 50)
                 toolTipText = a.hint + if (i == 0) "  (Ctrl+Enter)" else ""
             })
         }
@@ -302,7 +423,10 @@ private class Desktop(private val store: StoreAccess) {
                 } catch (e: InterruptedException) {
                     FeedEntry(src, a, null, "The calculation was interrupted.", number)
                 }
-                entry.work?.let { w -> KeypadHub.answer = w.result.substringAfterLast("=").substringAfterLast("≈").trim() }
+                entry.work?.let { w ->
+                    KeypadHub.answer = w.result.substringAfterLast("=").substringAfterLast("≈").trim()
+                    AppState.setResult(w.result)
+                }
                 feed.entries += entry
                 source.text = ""
                 // Move on to the next problem number: 14 becomes 15, 3a stays for the student to change.
@@ -659,6 +783,11 @@ private class Desktop(private val store: StoreAccess) {
             section("Microsoft Store license")
             add(status.apply { alignmentX = 0f; maximumSize = Dimension(1200, 70) })
             add(row(restore, updates).apply { alignmentX = 0f })
+            section("Display")
+            val places = JSpinner(SpinnerNumberModel(AppState.precision, 0, 15, 1)).apply {
+                addChangeListener { AppState.precision = value as Int; AppState.statusListener() }
+            }
+            add(row(JLabel("Decimal places on the Calculator page:"), places).apply { alignmentX = 0f })
             section("About Fennarith")
             add(JLabel("Version, privacy, open-source licences and support.").apply { alignmentX = 0f })
             add(row(about).apply { alignmentX = 0f })
@@ -793,10 +922,10 @@ private fun compute(
     }.execute()
 }
 
-private fun Window.hasUsableBounds() =
+internal fun Window.hasUsableBounds() =
     width.isFinite() && height.isFinite() && width > 0 && height > 0
 
-private fun outputArea() = JTextArea().apply {
+internal fun outputArea() = JTextArea().apply {
     isEditable = false
     lineWrap = true
     wrapStyleWord = true
@@ -805,14 +934,14 @@ private fun outputArea() = JTextArea().apply {
 }
 
 /** Screen size class: 1024 × 768 and similar get a tighter layout. */
-private object Screen {
+internal object Screen {
     val small: Boolean = try {
         GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds.height < 900
     } catch (e: Exception) { false }
 }
 
 /** Enlarges every default font so the whole window is easy to read. */
-private fun scaleFonts(factor: Float) {
+internal fun scaleFonts(factor: Float) {
     val defaults = UIManager.getLookAndFeelDefaults()
     for (key in defaults.keys.toList()) {
         val value = defaults[key]
@@ -822,24 +951,24 @@ private fun scaleFonts(factor: Float) {
     }
 }
 
-private fun bigButton(text: String) = JButton(text).apply {
+internal fun bigButton(text: String) = JButton(text).apply {
     margin = Insets(8, 16, 8, 16)
 }
 
-private fun primaryButton(text: String) = bigButton(text).apply {
+internal fun primaryButton(text: String) = bigButton(text).apply {
     font = font.deriveFont(Font.BOLD)
 }
 
-private fun heading(text: String, small: Boolean = false) = JLabel(text).apply {
+internal fun heading(text: String, small: Boolean = false) = JLabel(text).apply {
     font = if (small) font.deriveFont(Font.ITALIC) else font.deriveFont(Font.BOLD, font.size2D * 1.1f)
 }
 
-private fun titled(component: JComponent, title: String) = component.apply {
+internal fun titled(component: JComponent, title: String) = component.apply {
     border = BorderFactory.createTitledBorder(title)
 }
 
 /** The text box the user last typed in, so keypad buttons know where to insert. */
-private object LastInput {
+internal object LastInput {
     var target: javax.swing.text.JTextComponent? = null
 
     init {
@@ -873,14 +1002,14 @@ internal object Ink {
     val Pop = Color(255, 205, 40)
 }
 
-private class FeedEntry(val input: String, val action: Action, val work: Work?, val error: String?, val number: String = "") {
+internal class FeedEntry(val input: String, val action: Action, val work: Work?, val error: String?, val number: String = "") {
     var stepsOpen = false
     var myAnswer = ""
     var verdict: Pair<Boolean, String>? = null
 }
 
 /** Holds a panel in a scroll pane at the pane's width, so it scrolls up and down only. */
-private class WidthTracking(content: JComponent) : JPanel(BorderLayout()), Scrollable {
+internal class WidthTracking(content: JComponent) : JPanel(BorderLayout()), Scrollable {
     init { add(content, BorderLayout.CENTER); background = Ink.Void }
     override fun getPreferredScrollableViewportSize(): Dimension = preferredSize
     override fun getScrollableUnitIncrement(r: Rectangle, o: Int, d: Int) = 24
@@ -891,7 +1020,7 @@ private class WidthTracking(content: JComponent) : JPanel(BorderLayout()), Scrol
 }
 
 /** The answer feed: a column that tracks the viewport width so text wraps instead of scrolling sideways. */
-private class FeedPanel : JPanel(), Scrollable {
+internal class FeedPanel : JPanel(), Scrollable {
     val entries = mutableListOf<FeedEntry>()
     init {
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
@@ -905,13 +1034,13 @@ private class FeedPanel : JPanel(), Scrollable {
     override fun getScrollableTracksViewportHeight() = false
 }
 
-private fun antialias(g: Graphics): Graphics2D = (g.create() as Graphics2D).apply {
+internal fun antialias(g: Graphics): Graphics2D = (g.create() as Graphics2D).apply {
     setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
     setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON)
 }
 
 /** A white rounded card with a hairline border, like the Android entry cards. */
-private class Card : JPanel() {
+internal class Card : JPanel() {
     init {
         isOpaque = false
         border = BorderFactory.createEmptyBorder(12, 14, 10, 14)
@@ -928,7 +1057,7 @@ private class Card : JPanel() {
     }
 }
 
-private class RoundBorder(val color: Color, val thickness: Int, val radius: Int) : javax.swing.border.AbstractBorder() {
+internal class RoundBorder(val color: Color, val thickness: Int, val radius: Int) : javax.swing.border.AbstractBorder() {
     override fun paintBorder(c: java.awt.Component, g: Graphics, x: Int, y: Int, w: Int, h: Int) {
         val g2 = antialias(g)
         g2.color = color
@@ -940,7 +1069,7 @@ private class RoundBorder(val color: Color, val thickness: Int, val radius: Int)
 }
 
 /** Read-only wrapping text that can be selected and copied. */
-private fun wrapText(text: String, color: Color, size: Float, style: Int) = JTextArea(text).apply {
+internal fun wrapText(text: String, color: Color, size: Float, style: Int) = JTextArea(text).apply {
     isEditable = false
     lineWrap = true
     wrapStyleWord = true
@@ -951,7 +1080,7 @@ private fun wrapText(text: String, color: Color, size: Float, style: Int) = JTex
 }
 
 /** A rounded button painted by hand, so it looks the same on every Windows theme. */
-private open class PillButton(
+internal open class PillButton(
     text: String,
     private val primary: Boolean = false,
     small: Boolean = false,
@@ -987,7 +1116,7 @@ private open class PillButton(
     }
 }
 
-private class LinkButton(text: String, onClick: () -> Unit) : JButton(text) {
+internal class LinkButton(text: String, onClick: () -> Unit) : JButton(text) {
     init {
         isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false
         foreground = Ink.Neon
@@ -998,7 +1127,7 @@ private class LinkButton(text: String, onClick: () -> Unit) : JButton(text) {
     }
 }
 
-private class IconLink(text: String, tip: String, onClick: () -> Unit) : JButton(text) {
+internal class IconLink(text: String, tip: String, onClick: () -> Unit) : JButton(text) {
     init {
         isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false
         foreground = Ink.Muted
@@ -1011,7 +1140,7 @@ private class IconLink(text: String, tip: String, onClick: () -> Unit) : JButton
 }
 
 /** Two or more joined pills, one selected: the DEG/RAD switch from Android. */
-private class SegmentToggle(labels: List<String>, onPick: (Int) -> Unit) : JPanel(java.awt.GridLayout(1, 0, 3, 0)) {
+internal class SegmentToggle(labels: List<String>, onPick: (Int) -> Unit) : JPanel(java.awt.GridLayout(1, 0, 3, 0)) {
     private val buttons = mutableListOf<PillButton>()
     var selected = 0
         private set
@@ -1038,7 +1167,7 @@ private class SegmentToggle(labels: List<String>, onPick: (Int) -> Unit) : JPane
 }
 
 /** Paints only the label of a button, for buttons that draw their own face. */
-private fun JButton.paintLabel(g: Graphics) {
+internal fun JButton.paintLabel(g: Graphics) {
     val g2 = antialias(g)
     g2.font = font
     g2.color = foreground
@@ -1049,7 +1178,7 @@ private fun JButton.paintLabel(g: Graphics) {
 }
 
 /** One clickable sample problem on the empty desk. */
-private class SampleRow(expr: String, why: String, onPick: () -> Unit) : JPanel(BorderLayout(12, 0)) {
+internal class SampleRow(expr: String, why: String, onPick: () -> Unit) : JPanel(BorderLayout(12, 0)) {
     init {
         isOpaque = false
         border = BorderFactory.createEmptyBorder(12, 16, 12, 16)
@@ -1076,7 +1205,7 @@ private class SampleRow(expr: String, why: String, onPick: () -> Unit) : JPanel(
  * A key with a 2 px darker bottom edge, the detail that makes the Android
  * pad read as physical buttons rather than flat tiles.
  */
-private class PhysicalKey(label: String, private val face: Color, private val edge: Color, ink: Color, size: Float, onClick: () -> Unit) : JButton(label) {
+internal class PhysicalKey(label: String, private val face: Color, private val edge: Color, ink: Color, size: Float, onClick: () -> Unit) : JButton(label) {
     init {
         isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false
         isRolloverEnabled = true
@@ -1102,7 +1231,7 @@ private class PhysicalKey(label: String, private val face: Color, private val ed
 }
 
 /** Hooks the keypad uses to reach the rest of the window. */
-private object KeypadHub {
+internal object KeypadHub {
     var owner: JFrame? = null
     var calculate: () -> Unit = {}
     var setAction: (Action) -> Unit = {}
@@ -1155,7 +1284,7 @@ private object KeypadHub {
  * of a scientific calculator: f(x), calculus tools, constants and units.
  * Keys type into the box last clicked and never take focus.
  */
-private class Keypad(compact: Boolean = false, floating: Boolean = false) : JPanel(BorderLayout(0, 6)) {
+internal class Keypad(compact: Boolean = false, floating: Boolean = false) : JPanel(BorderLayout(0, 6)) {
     private enum class Tone { DIGIT, BUILD, OP, ACCENT }
     private sealed interface K { val label: String; val tip: String; val tone: Tone }
     private data class Ins(override val label: String, val text: String = label, val back: Int = 0,
@@ -1401,7 +1530,7 @@ private class Keypad(compact: Boolean = false, floating: Boolean = false) : JPan
 }
 
 /** Wraps an entry box in a scroll pane whose vertical bar is always visible. */
-private fun scrollBox(input: JTextArea, width: Int) = JScrollPane(input).apply {
+internal fun scrollBox(input: JTextArea, width: Int) = JScrollPane(input).apply {
     verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
     horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
     val lineHeight = input.getFontMetrics(input.font).height
@@ -1409,25 +1538,25 @@ private fun scrollBox(input: JTextArea, width: Int) = JScrollPane(input).apply {
     preferredSize = Dimension(if (width > 0) width else 300, lineHeight * maxOf(rows, 2) + 22)
 }
 
-private fun row(vararg items: JComponent) = JPanel(FlowLayout(FlowLayout.LEADING)).apply {
+internal fun row(vararg items: JComponent) = JPanel(FlowLayout(FlowLayout.LEADING)).apply {
     items.forEach { add(it) }
 }
 
-private fun page(top: JComponent, center: JComponent, bottom: JComponent? = null) = JPanel(BorderLayout()).apply {
+internal fun page(top: JComponent, center: JComponent, bottom: JComponent? = null) = JPanel(BorderLayout()).apply {
     border = BorderFactory.createEmptyBorder(12, 12, 12, 12)
     add(top, BorderLayout.NORTH)
     add(center, BorderLayout.CENTER)
     bottom?.let { add(it, BorderLayout.SOUTH) }
 }
 
-private fun constraints(x: Int, y: Int) = GridBagConstraints().apply {
+internal fun constraints(x: Int, y: Int) = GridBagConstraints().apply {
     gridx = x
     gridy = y
     anchor = GridBagConstraints.NORTHWEST
     insets = Insets(5, 7, 5, 7)
 }
 
-private class PlotPanel : JPanel() {
+internal class PlotPanel : JPanel() {
     var window = Window.STANDARD
     var curves: List<Curve> = emptyList()
     private val palette = listOf(Color(21, 91, 166), Color(170, 57, 38), Color(26, 120, 71), Color(112, 53, 150))
