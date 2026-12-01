@@ -25,6 +25,75 @@ class FloatingKeyboardTest {
         assertTrue(tryEval("sqrt(-1)") is EvalResult.Err)
     }
 
+    @Test fun keyboardTemplatesAndCaret() {
+        SwingUtilities.invokeAndWait {
+            val field = JTextArea("9")
+            field.selectAll()
+            insertKeyboardText(field, "sqrt()", 1)
+            assertEquals("sqrt(9)", field.text)
+            assertEquals(3.0, evaluate(field.text), 1e-12)
+            field.text = "17"; field.selectAll()
+            insertKeyboardText(field, "mod(, )", 3)
+            insertKeyboardText(field, "5")
+            assertEquals("mod(17, 5)", field.text)
+            assertEquals(2.0, evaluate(field.text), 1e-12)
+            field.text = "3"; field.selectAll()
+            insertKeyboardText(field, "()/()", 4)
+            insertKeyboardText(field, "4")
+            assertEquals("(3)/(4)", field.text)
+            assertEquals(0.75, evaluate(field.text), 1e-12)
+            field.text = "5+3"; field.caretPosition = 2
+            toggleSignAtCursor(field)
+            assertEquals("5-3", field.text)
+            toggleSignAtCursor(field)
+            assertEquals("5+3", field.text)
+        }
+    }
+
+    @Test fun neonKeyboardArithmeticAndRouting() {
+        SwingUtilities.invokeAndWait {
+            val oldInput = KeypadHub.activeInput
+            val oldCalculate = KeypadHub.calculate
+            val oldAction = KeypadHub.setAction
+            val oldTool = KeypadHub.openTool
+            val field = object : JTextArea() { override fun isShowing() = true }
+            var computed = false
+            var action: Action? = null
+            var tool: Pair<String, String?>? = null
+            try {
+                KeypadHub.activeInput = { field }
+                KeypadHub.calculate = { computed = true }
+                KeypadHub.setAction = { action = it }
+                KeypadHub.openTool = { id, choice -> tool = id to choice }
+                val pad = NeonKeypad(true, javax.swing.JPanel())
+                fun buttons(c: Component): List<NeonKey> =
+                    (if (c is NeonKey) listOf(c) else emptyList()) +
+                    (if (c is Container) c.components.flatMap { buttons(it) } else emptyList())
+                val keys = buttons(pad)
+                fun press(label: String) = keys.single { it.text == label }.doClick(0)
+                for (digit in 0..9) { field.text = ""; press(digit.toString()); assertEquals(digit.toString(), field.text) }
+                for ((symbol, expected) in listOf("+" to 12.0, "−" to 4.0, "×" to 32.0, "÷" to 2.0)) {
+                    field.text = ""; press("8"); press(symbol); press("4")
+                    assertEquals(expected, evaluate(field.text), 1e-12)
+                }
+                press("Enter"); assertTrue(computed)
+                press("∫"); assertEquals(Action.INTEGRATE, action)
+                press("∂/dx"); assertEquals(Action.DIFFERENTIATE, action)
+                for ((label, expected) in listOf("[ ]" to ("matrix" to null), "det()" to ("exact-det" to null), "inv()" to ("matrix" to "Inverse"), "lim" to ("limit" to null), "Σ" to ("series" to null))) {
+                    press(label); assertEquals(expected, tool)
+                }
+                field.text = ""; press("log"); press("1"); press("0")
+                assertEquals(1.0, evaluate(field.text), 1e-12)
+                press("CLEAR"); assertEquals("", field.text)
+            } finally {
+                KeypadHub.activeInput = oldInput
+                KeypadHub.calculate = oldCalculate
+                KeypadHub.setAction = oldAction
+                KeypadHub.openTool = oldTool
+            }
+        }
+    }
+
     @Test fun floatingKeysCallEngineAndTools() {
         SwingUtilities.invokeAndWait {
             val oldInput = KeypadHub.activeInput
