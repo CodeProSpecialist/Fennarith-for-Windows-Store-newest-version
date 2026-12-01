@@ -1056,7 +1056,10 @@ private class Desktop(private val store: StoreAccess) {
 private val ABOUT_HTML = """
 <h2>Fennarith Algebra Solver Pro</h2>
 <p>Algebra, calculus and college math solver with worked steps<br>
-Copyright &copy; 2026 David Roark. All rights reserved.</p>
+Copyright &copy; 2026 David Roark.<br>
+Licensed under the GNU General Public License v3.0 (GPL-3.0). This program comes
+with ABSOLUTELY NO WARRANTY. Source code:
+<a href="https://github.com/CodeProSpecialist/Fennarith-for-Windows-Store-newest-version">github.com/CodeProSpecialist/Fennarith-for-Windows-Store-newest-version</a></p>
 
 <h3>Privacy and data storage</h3>
 <p>Everything you type and every answer stays on your computer. Fennarith never
@@ -1077,6 +1080,8 @@ bought it? Use Restore purchase in Settings.</p>
 
 <h3>Open-source software included in this build</h3>
 <ul>
+<li><b>Symja</b> (matheclipse-core 3.2.0) &ndash; math engine &ndash; GPL-3.0 &ndash;
+<a href="https://github.com/axkr/symja_android_library">github.com/axkr/symja_android_library</a></li>
 <li>Kotlin standard library &ndash; Apache 2.0 &ndash; kotlinlang.org</li>
 <li>OpenJDK runtime &ndash; GPL v2 with the Classpath Exception &ndash; openjdk.org</li>
 </ul>
