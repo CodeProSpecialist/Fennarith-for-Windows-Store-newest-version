@@ -375,8 +375,8 @@ private class Desktop(private val store: StoreAccess) {
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = RoundBorder(Neon.Green, 3, 16)
             // The visible part of the 800-line box; the always-on bar scrolls the rest.
-            preferredSize = Dimension(440, if (Screen.small) 62 else 170)
-            minimumSize = Dimension(240, 110)
+            preferredSize = Dimension(310, 150)
+            minimumSize = Dimension(220, 110)
             verticalScrollBar.unitIncrement = 20
         }
         source.document.addDocumentListener(object : javax.swing.event.DocumentListener {
@@ -427,28 +427,35 @@ private class Desktop(private val store: StoreAccess) {
             add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 0)).apply { isOpaque = false; add(smaller); add(bigger); add(printIt) }, BorderLayout.EAST)
         }
         timer.start()
-        val neonPad = NeonKeypad(Screen.small, Keypad(compact = true, embedded = true))
+        val neonPad = NeonKeypad(true, Keypad(compact = true, embedded = true))
         val right = JPanel(BorderLayout(0, 6)).apply {
             background = Neon.Night
-            border = BorderFactory.createEmptyBorder(8, 10, 8, 10)
-            add(JPanel(BorderLayout(0, 4)).apply {
+            border = BorderFactory.createEmptyBorder(4, 6, 4, 6)
+            add(JPanel(BorderLayout(0, 3)).apply {
                 isOpaque = false
                 add(JPanel(BorderLayout()).apply {
                     isOpaque = false
                     add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
                         isOpaque = false
-                        add(heading("Problem #").apply { labelFor = problemNo; foreground = Neon.Text })
-                        add(problemNo)
+                        add(heading("Problem #").apply { labelFor = problemNo; foreground = Neon.Text; font = font.deriveFont(Font.BOLD, 13f) })
+                        add(problemNo.apply { font = font.deriveFont(Font.BOLD, 14f); preferredSize = Dimension(46, 23) })
                     }, BorderLayout.WEST)
-                    add(angleToggle, BorderLayout.EAST)
+                    add(angleToggle.apply {
+                        components.filterIsInstance<JButton>().forEach { b -> b.font = b.font.deriveFont(11f); b.preferredSize = Dimension(43, 23) }
+                    }, BorderLayout.EAST)
                 }, BorderLayout.NORTH)
                 add(editor, BorderLayout.CENTER)
                 add(JPanel(BorderLayout(0, 4)).apply {
                     isOpaque = false
                     add(JPanel(BorderLayout()).apply {
                         isOpaque = false
-                        add(preview, BorderLayout.CENTER)
-                        add(help, BorderLayout.EAST)
+                        add(JPanel(FlowLayout(FlowLayout.LEADING, 3, 0)).apply {
+                            isOpaque = false
+                            add(PillButton("Copy", small = true) { source.copy() }.apply { font = font.deriveFont(11f); preferredSize = Dimension(52, 23); isFocusable = false })
+                            add(PillButton("Paste", small = true) { source.paste(); source.requestFocusInWindow() }.apply { font = font.deriveFont(11f); preferredSize = Dimension(52, 23); isFocusable = false })
+                        }, BorderLayout.WEST)
+                        add(preview.apply { font = font.deriveFont(Font.BOLD, 11f) }, BorderLayout.CENTER)
+                        add(help.apply { font = font.deriveFont(11f); preferredSize = Dimension(104, 23); isFocusable = false }, BorderLayout.EAST)
                     }, BorderLayout.NORTH)
                     add(actionRow, BorderLayout.CENTER)
                 }, BorderLayout.SOUTH)
@@ -470,8 +477,8 @@ private class Desktop(private val store: StoreAccess) {
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             border = BorderFactory.createEmptyBorder()
             verticalScrollBar.unitIncrement = 24
-            minimumSize = Dimension(440, 200)
-            preferredSize = Dimension(if (Screen.small) 490 else 580, 600)
+            minimumSize = Dimension(320, 200)
+            preferredSize = Dimension(if (Screen.small) 355 else 430, 600)
         }
         val left = JPanel(BorderLayout()).apply {
             background = Ink.Desk
@@ -505,7 +512,8 @@ private class Desktop(private val store: StoreAccess) {
         actions.forEachIndexed { i, a ->
             val label = when (a) { Action.EVALUATE -> "= Evaluate"; Action.INEQUALITY -> "Solve"; else -> a.label }
             actionRow.add(NeonKey(label, if (i == 0) Neon.Green else Neon.Cyan, 18f, a.hint) { runEntry(a) }.apply {
-                preferredSize = Dimension(120, 50)
+                preferredSize = Dimension(80, 34)
+                font = font.deriveFont(Font.BOLD, 13f)
                 toolTipText = a.hint + if (i == 0) "  (Ctrl+Enter)" else ""
             })
         }
