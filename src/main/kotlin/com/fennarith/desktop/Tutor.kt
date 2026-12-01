@@ -36,6 +36,8 @@ internal class TutorScreen(
     private val graph = PlotPanel().apply { preferredSize = Dimension(260, 190) }
     private val graphNote = JLabel(" ").apply { foreground = Ink.Muted }
     private var lastWork: Work? = null
+    private var solvedInput = ""
+    private var solveRequest = 0L
     private var lastAction = Action.SOLVE
     private val opened = mutableSetOf<String>()
     private val progressBar = JProgressBar(0, LESSONS.size).apply { foreground = blue }
@@ -244,13 +246,20 @@ internal class TutorScreen(
     fun solve() {
         val src = problem.text.trim()
         if (src.isEmpty()) return
+        val request = ++solveRequest
+        lastWork = null
+        solvedInput = ""
         lastAction = actionsFor(src).first()
+        val action = lastAction
+        val mode = units()
         verdict.text = " "
         stepsPanel.removeAll()
         stepsPanel.add(JLabel("Working…"))
         stepsPanel.revalidate()
-        worker({ runAction(lastAction, src, units()) }) { w, err ->
+        worker({ runAction(action, src, mode) }) { w, err ->
+            if (request != solveRequest || problem.text.trim() != src) return@worker
             lastWork = w
+            solvedInput = src
             stepsPanel.removeAll()
             if (w == null) {
                 stepsPanel.add(wrapText(err, Ink.Danger, 17f, Font.PLAIN))
@@ -285,7 +294,10 @@ internal class TutorScreen(
 
     /** Verify: put each solution back into the equation and check both sides agree. */
     private fun verify() {
-        val w = lastWork ?: return
+        val w = lastWork?.takeIf { problem.text.trim() == solvedInput } ?: run {
+            JOptionPane.showMessageDialog(owner(), "Solve the current problem first.")
+            return
+        }
         val sides = problem.text.split("=")
         if (lastAction != Action.SOLVE || sides.size != 2) {
             verdict.text = "Verify works on equations; for other problems use Check my answer on the Solve page."
@@ -301,7 +313,10 @@ internal class TutorScreen(
     }
 
     private fun save() {
-        val w = lastWork ?: return
+        val w = lastWork?.takeIf { problem.text.trim() == solvedInput } ?: run {
+            JOptionPane.showMessageDialog(owner(), "Solve the current problem first.")
+            return
+        }
         try {
             val file = Homework.export(listOf(Triple("Math Tutor", problem.text, w)))
             try { java.awt.Desktop.getDesktop().open(file) } catch (e: Exception) { }
@@ -366,7 +381,7 @@ internal class TutorScreen(
             horizontalAlignment = SwingConstants.LEFT; maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         }
         help.add(helpRow("🎓 Read a lesson", "Short explanations with examples") { center.show(centerPanel, "lessons") })
-        help.add(helpRow("✍ Copy to paper", "Big step-by-step view") { lastWork?.let { showStepByStep(owner(), "Steps", problem.text, it) } })
+        help.add(helpRow("✍ Copy to paper", "Big step-by-step view") { lastWork?.takeIf { problem.text.trim() == solvedInput }?.let { showStepByStep(owner(), "Steps", solvedInput, it) } ?: JOptionPane.showMessageDialog(owner(), "Solve the current problem first.") })
         help.add(helpRow("⌨ How do I type this?", "Typing examples") { JOptionPane.showMessageDialog(owner(), TYPING_HELP, "How to type a problem", JOptionPane.INFORMATION_MESSAGE) })
         for (c in listOf(graphCard, formulas, help)) { c.alignmentX = 0f; col.add(c); col.add(Box.createVerticalStrut(10)) }
         return col.apply { preferredSize = Dimension(if (Screen.small) 290 else 340, preferredSize.height) }
