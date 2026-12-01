@@ -56,17 +56,17 @@ internal class NeonKey(label: String, private val color: Color, size: Float, tip
 }
 
 /** A labelled group of neon keys: MATRICES, CALCULUS, GREEK, ADVANCED. */
-internal class NeonSection(title: String, content: JComponent, extra: JComponent? = null, inline: Boolean = false) : JPanel(BorderLayout(8, 4)) {
+internal class NeonSection(title: String, content: JComponent, extra: JComponent? = null, inline: Boolean = false) : JPanel(BorderLayout(4, 2)) {
     init {
         isOpaque = false
-        border = BorderFactory.createEmptyBorder(4, 8, 6, 8)
+        border = BorderFactory.createEmptyBorder(2, 5, 3, 5)
         if (inline) {
             // Title beside the keys: saves a line of height on small screens.
-            add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, font.size2D * 0.9f); preferredSize = Dimension(86, 20) }, BorderLayout.WEST)
+            add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, 11f); preferredSize = Dimension(66, 20) }, BorderLayout.WEST)
             add(content, BorderLayout.CENTER)
         } else add(JPanel(BorderLayout()).apply {
             isOpaque = false
-            add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, font.size2D * 1.05f) }, BorderLayout.WEST)
+            add(JLabel(title).apply { foreground = Neon.Text; font = font.deriveFont(Font.BOLD, 12f) }, BorderLayout.WEST)
             // Buttons go on their own line, so a narrow window never overlaps them with the title.
             extra?.let { add(it, BorderLayout.SOUTH) }
         }, BorderLayout.NORTH)
@@ -116,10 +116,10 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
     init {
         isOpaque = false
         layout = BoxLayout(this, BoxLayout.Y_AXIS)
-        val size = if (compact) 18f else 21f
-        fun ins(label: String, text: String, color: Color, tip: String, back: Int = 0) = NeonKey(label, color, size, tip) { helper.insert(text, back) }
-        fun go(label: String, color: Color, tip: String, run: () -> Unit) = NeonKey(label, color, size, tip, run)
-        fun row(vararg keys: JComponent) = JPanel(GridLayout(1, 0, 6, 0)).apply { isOpaque = false; keys.forEach { add(it) } }
+        val size = if (compact) 14f else 16f
+        fun ins(label: String, text: String, color: Color, tip: String, back: Int = 0) = NeonKey(label, color, size, tip) { helper.insert(text, back) }.apply { preferredSize = Dimension(40, 25); minimumSize = Dimension(24, 22) }
+        fun go(label: String, color: Color, tip: String, run: () -> Unit) = NeonKey(label, color, size, tip, run).apply { preferredSize = Dimension(40, 25); minimumSize = Dimension(24, 22) }
+        fun row(vararg keys: JComponent) = JPanel(GridLayout(1, 0, 3, 0)).apply { isOpaque = false; keys.forEach { add(it) } }
 
         val matrices = row(
             go("[ ]", Neon.Cyan, "2×2 matrix: multiply, inverse, determinant and more") { KeypadHub.openTool("matrix", null) },
@@ -141,7 +141,7 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
         val adv = JPanel(GridBagLayout()).apply { isOpaque = false }
         fun put(c: JComponent, x: Int, y: Int, h: Int = 1) = adv.add(c, GridBagConstraints().apply {
             gridx = x; gridy = y; gridheight = h; weightx = 1.0; weighty = 1.0
-            fill = GridBagConstraints.BOTH; insets = Insets(3, 3, 3, 3)
+            fill = GridBagConstraints.BOTH; insets = Insets(1, 2, 1, 2)
         })
         val left = listOf(
             ins("log", "log()", Neon.Cyan, "log base 10", 1), ins("ln", "ln()", Neon.Cyan, "natural log", 1),
@@ -172,7 +172,9 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
         }.apply {
             isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false
             foreground = Neon.Text
-            border = BorderFactory.createEmptyBorder(6, 14, 6, 14)
+            border = BorderFactory.createEmptyBorder(2, 3, 2, 3)
+            font = font.deriveFont(Font.BOLD, 11f)
+            preferredSize = Dimension(140, 23)
             toolTipText = "Every key: the nine-pad keyboard with trig, calculus tools, constants and units"
             addActionListener {
                 userChose = true
@@ -191,22 +193,23 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
             }
         }.apply {
             isFocusable = false; isContentAreaFilled = false; isBorderPainted = false; isOpaque = false
-            foreground = Color(20, 20, 20); font = font.deriveFont(Font.BOLD, font.size2D * 0.88f)
-            border = BorderFactory.createEmptyBorder(5, 6, 5, 6)
+            foreground = Color(20, 20, 20); font = font.deriveFont(Font.BOLD, 11f)
+            border = BorderFactory.createEmptyBorder(2, 3, 2, 3)
+            preferredSize = Dimension(140, 23)
             toolTipText = "Open the math keyboard in its own window that stays on top"
             addActionListener { KeypadHub.popOut() }
         }
 
         morePanel = more; moreToggle = moreButton
         fun section(s: JComponent) { s.alignmentX = 0f; add(s); add(Box.createVerticalStrut(3)) }
-        section(NeonSection("MATRICES", matrices, inline = compact))
+        section(NeonSection("MATRICES", matrices, inline = true))
         section(NeonSection("CALCULUS", calculus, inline = compact))
         section(NeonSection("GREEK", greek, inline = compact))
-        section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(300, if (compact) 172 else 220) },
-            JPanel(GridLayout(2, 2, 6, 4)).apply {
+        section(NeonSection("ADVANCED", adv.apply { preferredSize = Dimension(290, 125) },
+            JPanel(GridLayout(2, 2, 4, 2)).apply {
                 isOpaque = false; add(moreButton); add(popOut)
-                add(PillButton("½ Fraction", small = true) { KeypadHub.typeFraction() }.apply { toolTipText = "Type a fraction" })
-                add(PillButton("📚 Formula", small = true) { KeypadHub.pasteFormula() }.apply { toolTipText = "Paste a Formula" })
+                add(PillButton("½ Fraction", small = true) { KeypadHub.typeFraction() }.apply { toolTipText = "Type a fraction"; font = font.deriveFont(11f); preferredSize = Dimension(140, 23) })
+                add(PillButton("📚 Formula", small = true) { KeypadHub.pasteFormula() }.apply { toolTipText = "Paste a Formula"; font = font.deriveFont(11f); preferredSize = Dimension(140, 23) })
             }))
         section(more)
     }
