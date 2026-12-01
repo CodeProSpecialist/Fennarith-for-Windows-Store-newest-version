@@ -167,12 +167,16 @@ internal class Dashboard(
         val grid = JPanel(GridLayout(2, 3, 12, 12)).apply {
             isOpaque = false
             add(solverCard()); add(fractionCard()); add(handyCard())
-            add(commonCard()); add(quickCard()); add(memoryCard())
+            add(commonCard()); add(memoryCard())
         }
         val page = JPanel(BorderLayout(0, 12)).apply {
             background = Ink.Desk
             border = BorderFactory.createEmptyBorder(12, 12, 12, 12)
-            add(expressionStrip(), BorderLayout.NORTH)
+            add(JPanel(BorderLayout(0, 12)).apply {
+                isOpaque = false
+                add(expressionStrip(), BorderLayout.NORTH)
+                add(quickCard(), BorderLayout.CENTER) // directly under Expression and Result
+            }, BorderLayout.NORTH)
             add(grid, BorderLayout.CENTER)
         }
         return JScrollPane(WidthTracking(page)).apply {
@@ -407,8 +411,8 @@ internal class Dashboard(
             result.text = "Working…"
             worker({ runAction(a, src, units()) }) { w, err -> show(w?.result ?: err, w, src) }
         }
-        return DashCard(5, "Quick Operations", "Works on the Expression at the top", Accent.Purple, "⚡")
-            .add(JPanel(GridLayout(3, 2, 8, 8)).apply {
+        return DashCard(null, "Quick Operations", "Works on the Expression above", Accent.Purple, "⚡")
+            .add(JPanel(GridLayout(2, 3, 8, 8)).apply {
                 isOpaque = false
                 add(op("Simplify", "✔", Accent.Purple, Accent.SoftPurple, "Collect like terms") { act(Action.SIMPLIFY) })
                 add(op("Factor", "⌗", Accent.Purple, Accent.SoftPurple, "Write it as a product") { act(Action.FACTOR) })
@@ -441,7 +445,7 @@ internal class Dashboard(
 
     // ---- 6. Memory / Variables ------------------------------------------------
     private fun memoryCard(): DashCard {
-        val card = DashCard(6, "Memory / Variables", null, Accent.Green, "🧠")
+        val card = DashCard(5, "Memory / Variables", null, Accent.Green, "🧠")
         for (name in memory.keys) {
             val label = MathLabel("$name = —").apply { font = font.deriveFont(Font.BOLD, 18f) }
             memoryLabels[name] = label
