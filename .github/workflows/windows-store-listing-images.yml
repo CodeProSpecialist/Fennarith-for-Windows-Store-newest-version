@@ -1,0 +1,39 @@
+name: Package Fennarith listing images
+on:
+  push:
+    branches: [codex/fennarith-store-listing-images]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Fennarith-Windows-Store-Media
+          run-id: 46590500424
+          github-token: ${{ github.token }}
+          path: source
+      - name: Verify PNG dimensions
+        run: |
+          python3 - <<'PY'
+          import struct
+          from pathlib import Path
+          assets = {
+              'Fennarith-trailer-thumbnail-1080p.png': (1920, 1080),
+              'Fennarith-super-hero-4K.png': (3840, 2160),
+          }
+          for name, expected in assets.items():
+              with (Path('source') / name).open('rb') as img:
+                  header = img.read(24)
+              assert header[:8] == b'\x89PNG\r\n\x1a\n'
+              assert struct.unpack('>II', header[16:24]) == expected
+          PY
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Fennarith-Thumbnail-and-Super-Hero
+          path: |
+            source/Fennarith-trailer-thumbnail-1080p.png
+            source/Fennarith-super-hero-4K.png
+          if-no-files-found: error
