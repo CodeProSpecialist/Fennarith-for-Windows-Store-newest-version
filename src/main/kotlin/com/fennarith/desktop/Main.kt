@@ -80,6 +80,7 @@ private class Desktop(private val store: StoreAccess) {
         return when (tabs.selectedIndex) {
             0 -> source
             2 -> graphInput
+            3 -> tutorScreenRef?.keyboardInput()
             6 -> dashboardRef?.keyboardInput()
             else -> null
         }
@@ -1486,8 +1487,12 @@ internal object KeypadHub {
             defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             contentPane.add(pad)
             pack()
-            val bounds = owner?.graphicsConfiguration?.bounds ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-            setSize(minOf(maxOf(width, 1180), (bounds.width - 60).coerceAtLeast(400)), minOf(maxOf(height, 680), (bounds.height - 80).coerceAtLeast(300)))
+            val gc = owner?.graphicsConfiguration
+            val bounds = gc?.bounds ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+            val insets = gc?.let { Toolkit.getDefaultToolkit().getScreenInsets(it) } ?: Insets(0, 0, 0, 0)
+            val usableWidth = bounds.width - insets.left - insets.right
+            val usableHeight = bounds.height - insets.top - insets.bottom
+            setSize(minOf(1330, usableWidth.coerceAtLeast(1)), minOf(488, usableHeight.coerceAtLeast(1)))
             val o = owner
             if (o != null) setLocationRelativeTo(o)
             addWindowListener(object : java.awt.event.WindowAdapter() {
@@ -1666,8 +1671,8 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     init {
         background = Ink.Void
         border = BorderFactory.createEmptyBorder(6, 6, 6, 6)
-        val size = if (compact) 17f else 20f
-        val keyHeight = if (compact) 32 else 40
+        val size = if (floating) 11f else if (compact) 17f else 20f
+        val keyHeight = if (floating) 20 else if (compact) 32 else 40
 
         // Pad switcher, like the Android pill row.
         val tabs = JPanel(java.awt.GridLayout(2, 5, 4, 3)).apply { isOpaque = false }
@@ -1761,6 +1766,14 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             add(PillButton("Fraction to Decimal", small = true) { KeypadHub.convert(true) }.apply { toolTipText = "Change the selected fraction (or the whole box) to a decimal" })
             add(PillButton("Decimal to Fraction", small = true) { KeypadHub.convert(false) }.apply { toolTipText = "Change the selected decimal (or the whole box) to a fraction" })
         }
+        if (floating) {
+            popToggle.font = popToggle.font.deriveFont(Font.BOLD, 11f)
+            popToggle.preferredSize = Dimension(72, 23)
+            extras.components.filterIsInstance<JButton>().forEach { b ->
+                b.font = b.font.deriveFont(11f)
+                b.preferredSize = Dimension(150, 20)
+            }
+        }
         if (embedded) {
             // Inside the Solve calculator: the pads and the cursor/Enter row, no header.
             add(tabs, BorderLayout.NORTH)
@@ -1790,32 +1803,39 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         val edge = Color(67, 82, 103)
         val text = Color(235, 242, 250)
         fun panel(title: String, color: Color, keys: List<K>, columns: Int): JPanel {
-            val grid = JPanel(java.awt.GridLayout(0, columns, 5, 5)).apply {
+            val grid = JPanel(GridBagLayout()).apply {
                 isOpaque = false
-                keys.forEach { k ->
-                    add(PhysicalKey(k.label, face, edge, text, 14f) {
+                keys.forEachIndexed { i, k ->
+                    add(PhysicalKey(k.label, face, edge, text, 10f) {
                         when (k) {
                             is Ins -> insert(k.text, k.back)
                             is Do -> k.run(this@Keypad)
                         }
                     }.apply {
-                        preferredSize = Dimension(92, 38)
+                        // Half the original key height; long labels retain enough width to be readable.
+                        val labelWidth = getFontMetrics(font).stringWidth(k.label) + 12
+                        preferredSize = Dimension(maxOf(46, labelWidth), 19)
+                        minimumSize = preferredSize
                         toolTipText = k.tip
                         getAccessibleContext().accessibleName = k.tip
+                    }, GridBagConstraints().apply {
+                        gridx = i % columns; gridy = i / columns
+                        fill = GridBagConstraints.HORIZONTAL; weightx = 1.0
+                        insets = Insets(1, 2, 1, 2)
                     })
                 }
             }
-            return JPanel(BorderLayout(0, 6)).apply {
+            return JPanel(BorderLayout(0, 3)).apply {
                 background = canvas
                 border = BorderFactory.createCompoundBorder(
                     BorderFactory.createLineBorder(color, 1, true),
-                    BorderFactory.createEmptyBorder(7, 7, 7, 7))
+                    BorderFactory.createEmptyBorder(4, 4, 4, 4))
                 add(JLabel(title).apply {
                     foreground = color
-                    font = font.deriveFont(Font.BOLD, 15f)
-                    border = BorderFactory.createEmptyBorder(2, 3, 4, 3)
+                    font = font.deriveFont(Font.BOLD, 12f)
+                    border = BorderFactory.createEmptyBorder(1, 2, 2, 2)
                 }, BorderLayout.NORTH)
-                add(grid, BorderLayout.CENTER)
+                add(JPanel(BorderLayout()).apply { isOpaque = false; add(grid, BorderLayout.NORTH) }, BorderLayout.CENTER)
             }
         }
         fun catalog(group: String): List<K> = com.fennarith.solver.engine.TOOLS
@@ -1830,7 +1850,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         val gold = Color(243, 194, 112)
         val teal = Color(91, 213, 210)
         val rose = Color(248, 146, 170)
-        val groups = JPanel(java.awt.GridLayout(0, 3, 8, 8)).apply {
+        val groups = JPanel(java.awt.GridLayout(0, 3, 4, 4)).apply {
             background = canvas
             add(panel("Algebra", purple, TOOLS.filter { it.label in listOf("Solve", "Simplify", "Expand", "Factor") } + ALGEBRA + catalog("Algebra"), 3))
             add(panel("Calculus", blue, TOOLS.filter { it.label !in listOf("Solve", "Simplify", "Expand", "Factor", "= Value") } + CALCULUS + catalog("Calculus"), 3))
@@ -1860,7 +1880,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 border = BorderFactory.createEmptyBorder()
                 verticalScrollBar.unitIncrement = 24
                 horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED
-                preferredSize = Dimension(900, 560)
+                preferredSize = Dimension(860, 275)
             }, BorderLayout.CENTER)
             add(JPanel(BorderLayout()).apply {
                 isOpaque = false
