@@ -149,6 +149,9 @@ internal class Dashboard(
     var solverText: () -> String = { "" }
         private set
 
+    internal fun keyboardInput(): JTextArea = expr
+    internal fun keyboardCompute() = equals()
+
     private fun scope(): Map<String, Double> = buildMap {
         memory.forEach { (k, v) -> if (v != null) put(k.lowercase(), v) }
         ans?.let { put("ans", it) }
@@ -418,7 +421,7 @@ internal class Dashboard(
                 add(PillButton("🗑 Clear All") { expr.text = ""; result.text = " "; ans = null })
             })
         }
-        val popOut = object : PillButton("⧉  Open as Pop-out Keyboard", fill = Accent.Blue, onClick = { KeypadHub.popOut() }) {}.apply {
+        val popOut = object : PillButton("⧉  Open as Pop-out Keyboard", fill = Accent.Blue, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
             foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
         }
         val card = DashCard(null, "Calculator Keypad (Pop-out Keyboard)", null, Accent.Blue, "▦")
@@ -474,7 +477,7 @@ internal class Dashboard(
     private fun equals() {
         val src = expr.text.trim()
         if (src.isEmpty()) return
-        evaluateNow()?.let { v -> ans = v; show(showNumber(v)); return }
+        evaluateNow()?.let { v -> ans = v; KeypadHub.answer = v.toString(); show(showNumber(v)); return }
         val action = actionsFor(src).first()
         result.text = "Working…"
         worker({ runAction(action, src, units()) }) { w, err -> show(w?.result ?: err) }
