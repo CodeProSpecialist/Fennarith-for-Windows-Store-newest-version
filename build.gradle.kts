@@ -9,6 +9,9 @@ repositories { mavenCentral() }
 
 kotlin { jvmToolchain(21) }
 
-dependencies { testImplementation("junit:junit:4.13.2") }
+dependencies {
+    implementation("org.matheclipse:matheclipse-core:3.2.0")
+    testImplementation("junit:junit:4.13.2")
+}
 
 application { mainClass.set("com.fennarith.desktop.MainKt") }
