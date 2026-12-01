@@ -450,7 +450,7 @@ internal class Dashboard(
                 add(PillButton("🗑 Clear All") { expr.text = ""; result.text = " "; ans = null })
             })
         }
-        val popOut = object : PillButton("⧉  Open as Pop-out Keyboard", fill = Accent.Blue, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
+        val popOut = object : PillButton("Pop Out Math Keyboard ⧉", fill = Accent.Blue, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
             foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
         }
         val card = DashCard(null, "Calculator Keypad (Pop-out Keyboard)", null, Accent.Blue, "▦")
