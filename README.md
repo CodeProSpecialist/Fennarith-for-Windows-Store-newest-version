@@ -115,54 +115,6 @@ With JDK 21 on PATH, run the following commands.
 
 The equivalent macOS or Linux commands are `./gradlew test` and `./gradlew run`.
 
-## Build a Microsoft Store installer
-
-**GitHub builds both installers.** Every push to main runs *Build Windows MSI*
-and *Build Windows MSIX (Microsoft Store)*; download them from the run's
-Artifacts. The MSIX is unsigned on purpose: Microsoft signs it when you submit
-it. It uses Fennarith's Partner Center identity (Name
-`DavidRoark.FennarithAlgebraSolverPro`, Publisher
-`CN=28C55DE4-AEDA-474C-8D0D-12391530CEC3`, David Roark), also saved in
-`packaging\msix\store-identity.txt`. Run the MSIX workflow by hand to choose
-the version: the first upload is 1.0.0.0, and each later upload must be higher.
-
-**For the free trial, submit the MSIX build:** run `.\packaging\build-msix.ps1`
-(JDK 21 and the Windows 11 SDK 10.0.26100.0) and upload `build\Fennarith.msix`
-in Partner Center. The MSI path below still works, but an MSI has no Microsoft
-Store license, so it cannot have a free trial or Restore purchase.
-
-This project uses the Microsoft Store's Win32 MSI submission path. On a Windows
-build machine, install JDK 21 and WiX Toolset 3 and put both on PATH. Then run the packaging script.
-
-```powershell
-.\packaging\build-msi.ps1
-```
-
-The unsigned installer is written under `build/msi`. It includes a Java runtime.
-The GitHub Actions workflow builds the x64 MSI and verifies silent installation
-and uninstallation.
-
-### Prepare a signed Store release
-
-1. Use the packaging script's Gradle build and jpackage application options
-   with `jpackage --type app-image` to generate the application image.
-2. Verify Authenticode signatures on the PE files in that image. Sign any
-   unsigned or untrusted files with a code-signing certificate trusted by
-   Microsoft and timestamp the signatures.
-3. Run `jpackage --type msi --app-image <image>` with the script's installer
-   options. Sign and timestamp the resulting MSI, then verify silent
-   installation and uninstallation on a clean Windows machine.
-4. In Partner Center, use the EXE/MSI submission path and choose MSI and x64
-   on the Packages page. Provide a direct, versioned HTTPS URL for the signed
-   MSI. Microsoft Store uses `/qn` for MSI installations.
-   [Microsoft package requirements](https://learn.microsoft.com/en-us/windows/apps/publish/publish-your-app/msi/app-package-requirements)
-
-Update the Gradle and installer versions together for each release. Keep the
-upgrade UUID stable for future versions.
-
-The desktop program and its solver run locally without ads, accounts or network
-features. The build downloads its dependencies.
-
 ## Update the math engine
 
 Copy the Kotlin files in Android's `app/src/main/java/com/fennarith/solver/engine`
