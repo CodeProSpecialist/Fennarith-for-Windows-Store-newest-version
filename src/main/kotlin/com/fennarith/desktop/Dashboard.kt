@@ -145,6 +145,8 @@ internal class Dashboard(
         toolTipText = "Type here or use the keypad. Press Enter or = to work it out. A, B, C, M and Ans can be used."
     }
     private val result = resultBox(22f)
+    private var currentAnswer: Pair<String, Work>? = null
+    private val resultActions = answerButtons(owner) { currentAnswer }
     /** The Equation Solver's box, for the header's Next Step button. */
     var solverText: () -> String = { "" }
         private set
@@ -184,6 +186,8 @@ internal class Dashboard(
         val (input, pane) = mathBox("2x^2 - 5x - 3 = 0", 1, 20f)
         solverText = { input.text }
         val out = resultBox(19f)
+        var solverAnswer: Pair<String, Work>? = null
+        val solverActions = answerButtons(owner) { solverAnswer }
         val solve = PillButton("Solve", primary = true) {}
         val clear = PillButton("Clear") { input.text = ""; out.text = " "; input.requestFocusInWindow() }
         val steps = LinkButton("See the steps ▸") { openSteps(input.text) }
@@ -191,11 +195,13 @@ internal class Dashboard(
             val src = input.text.trim()
             if (src.isNotEmpty()) {
                 val action = actionsFor(src).first()
+                solverAnswer = null; solverActions.refresh()
                 out.text = "Working…"
                 worker({ runAction(action, src, units()) }) { w, err ->
                     out.text = if (w != null) w.result.split(Regex("\\s+or\\s+")).let { parts ->
                         if (parts.size > 1) parts.mapIndexed { i, p -> p.replaceFirst("x =", "x${"₁₂₃₄₅₆₇₈₉".getOrElse(i) { ' ' }} =") }.joinToString("\n") else w.result
                     } else err
+                    solverAnswer = w?.let { src to it }; solverActions.refresh()
                     if (w != null) AppState.setResult(w.result)
                 }
             }
@@ -208,6 +214,7 @@ internal class Dashboard(
             .add(JPanel(BorderLayout(8, 0)).apply { isOpaque = false; add(withMathClipboard(input, pane), BorderLayout.CENTER); add(JPanel(GridLayout(2, 1, 0, 6)).apply { isOpaque = false; add(solve); add(clear) }, BorderLayout.EAST) })
             .add(JLabel("Solution(s):"))
             .add(out)
+            .add(solverActions)
             .add(JPanel(BorderLayout()).apply { isOpaque = false; add(JLabel("Supports =, <, >, ≤, ≥").apply { foreground = Ink.Muted; font = font.deriveFont(font.size2D * 0.85f) }, BorderLayout.WEST); add(steps, BorderLayout.EAST) })
     }
 
@@ -217,7 +224,12 @@ internal class Dashboard(
         val den = JTextField("4", 6).apply { font = font.deriveFont(Font.BOLD, 20f); horizontalAlignment = JTextField.CENTER }
         val preview = JLabel().apply { font = font.deriveFont(Font.BOLD, 22f) }
         var negative = false
+        var fractionAnswer: Pair<String, Work>? = null
+        val fractionActions = answerButtons(owner) { fractionAnswer }
         fun update() {
+            val src = (if (negative) "-" else "") + "(${num.text})/(${den.text})"
+            fractionAnswer = runCatching { src to runAction(Action.EVALUATE, src, units()) }.getOrNull()
+            fractionActions.refresh()
             preview.text = "<html><table cellspacing=0 cellpadding=0><tr><td>${if (negative) "−&nbsp;" else ""}</td><td align=center>" +
                 "<u>&nbsp;${num.text.ifBlank { "?" }}&nbsp;</u><br>${den.text.ifBlank { "?" }}</td>" +
                 (tryEval("(${num.text})/(${den.text})").let { r -> if (r is EvalResult.Ok) "<td>&nbsp;&nbsp;= ${showNumber((if (negative) -1 else 1) * r.value)}</td>" else "" }) +
@@ -239,14 +251,21 @@ internal class Dashboard(
             })
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 8, 0)).apply { isOpaque = false; add(JLabel("Preview:")); add(preview) })
             .add(use)
+            .add(fractionActions)
     }
 
     // ---- 3. Handy Conversions -------------------------------------------------
     private fun handyCard(): DashCard {
-        fun converter(label: String, start: String, convert: (String) -> String): JComponent {
+        fun converter(label: String, start: String, convert: (String) -> Work): JComponent {
             val input = JTextField(start, 8).apply { font = font.deriveFont(18f) }
             val out = MathLabel().apply { font = font.deriveFont(Font.BOLD, 18f); foreground = Accent.Green }
-            val update = { out.text = try { convert(input.text) } catch (e: Exception) { "—" } }
+            var converted: Pair<String, Work>? = null
+            val actions = answerButtons(owner) { converted }
+            val update = {
+                converted = runCatching { input.text to convert(input.text) }.getOrNull()
+                out.text = converted?.second?.result ?: "—"
+                actions.refresh()
+            }
             onChange(input) { update() }
             update()
             return JPanel(BorderLayout(6, 2)).apply {
@@ -256,17 +275,19 @@ internal class Dashboard(
                 add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
                     isOpaque = false
                     add(withMathClipboard(input)); add(JLabel("→")); add(out)
-                    add(PillButton("Copy", small = true) { copyText(out.text) })
+
                 }, BorderLayout.CENTER)
+                add(actions, BorderLayout.SOUTH)
                 maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
             }
         }
         return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄")
-            .add(converter("Decimal → Fraction", "0.75") { decimalToFraction(it).result.substringAfterLast("=").trim() })
-            .add(converter("Fraction → Decimal", "2/3") { fractionToDecimal(it).result.substringAfterLast("=").trim() })
+            .add(converter("Decimal → Fraction", "0.75") { decimalToFraction(it) })
+            .add(converter("Fraction → Decimal", "2/3") { fractionToDecimal(it) })
             .add(converter("Number → Scientific notation", "123400") {
                 val v = (tryEval(it) as EvalResult.Ok).value
-                String.format("%.${AppState.precision}e", v).replace(Regex("0+e"), "e").replace(".e", "e").replace("e+0", " × 10^").replace("e-0", " × 10^-").replace("e+", " × 10^").replace("e-", " × 10^-")
+                val formatted = String.format("%.${AppState.precision}e", v).replace(Regex("0+e"), "e").replace(".e", "e").replace("e+0", " × 10^").replace("e-0", " × 10^-").replace("e+", " × 10^").replace("e-", " × 10^-")
+                Work("Scientific notation", listOf("Evaluate the expression, then express it as a coefficient times a power of ten."), formatted)
             })
     }
 
@@ -287,10 +308,14 @@ internal class Dashboard(
         val out = MathLabel().apply { font = font.deriveFont(Font.BOLD, 18f); foreground = Accent.Blue }
         var reverse = false
         val dir = JLabel()
+        var conversionAnswer: Pair<String, Work>? = null
+        val conversionActions = answerButtons(owner) { conversionAnswer }
         fun update() {
             val c = list[pick.selectedIndex]
             dir.text = if (reverse) "${c.b} → ${c.a}" else "${c.a} → ${c.b}"
             out.text = (tryEval(input.text, angle = units()) as? EvalResult.Ok)?.value?.let { if (reverse) c.ba(it) else c.ab(it) } ?: "—"
+            conversionAnswer = out.text.takeIf { it != "—" }?.let { input.text to Work(dir.text, emptyList(), it) }
+            conversionActions.refresh()
         }
         pick.addActionListener { update() }
         onChange(input) { update() }
@@ -300,6 +325,7 @@ internal class Dashboard(
             .add(pick.apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply { isOpaque = false; add(dir); add(swap) })
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply { isOpaque = false; add(withMathClipboard(input)); add(JLabel("=")); add(out) })
+            .add(conversionActions)
             .add(JLabel("<html>45° = π/4 rad · 0.25 = 25% · 2 ft = 24 in<br>1 m ≈ 3.28084 ft · 1 km ≈ 0.621371 mi</html>").apply { foreground = Ink.Muted })
     }
 
@@ -314,8 +340,9 @@ internal class Dashboard(
         fun act(a: Action) {
             val src = expr.text.trim()
             if (src.isEmpty()) return
+            currentAnswer = null; resultActions.refresh()
             result.text = "Working…"
-            worker({ runAction(a, src, units()) }) { w, err -> show(w?.result ?: err) }
+            worker({ runAction(a, src, units()) }) { w, err -> show(w?.result ?: err, w, src) }
         }
         return DashCard(5, "Quick Operations", "Work on the Expression below", Accent.Purple, "⚡")
             .add(JPanel(GridLayout(3, 2, 8, 8)).apply {
@@ -328,11 +355,12 @@ internal class Dashboard(
                     show(if (dens.isEmpty()) "Type fractions like 1/6 + 3/8 first" else "LCD = " + dens.reduce { a, b -> a / gcd(a, b) * b })
                 })
                 add(op("Prime Factors", "▦", Accent.Green, Accent.Mint, "Prime factorization of a whole number") {
-                    show(try { factorInteger(expr.text.trim()).result } catch (e: MathError) { e.message ?: "Type a whole number" })
+                    val src = expr.text.trim()
+                    try { val w = factorInteger(src); show(w.result, w, src) } catch (e: MathError) { show(e.message ?: "Type a whole number") }
                 })
                 add(op("Interval Notation", "[ ]", Accent.Green, Accent.Mint, "Solve an inequality and write it as an interval") {
                     val src = expr.text.trim()
-                    worker({ inequalityWork(src) }) { w, err -> show(w?.let { toInterval(it.result) } ?: err) }
+                    worker({ inequalityWork(src) }) { w, err -> val converted = w?.copy(result = toInterval(w.result)); show(converted?.result ?: err, converted, src) }
                 })
             })
     }
@@ -409,6 +437,7 @@ internal class Dashboard(
             line(withMathClipboard(expr, exprPane))
             line(JLabel("Result (Ans)"))
             line(result)
+            line(resultActions)
             line(JPanel(GridLayout(1, 3, 6, 0)).apply {
                 isOpaque = false
                 add(key("=", Accent.Orange, Color.WHITE, Color(0xB8, 0x62, 0x00)) { equals() }.apply { toolTipText = "Work it out (Enter)" })
@@ -468,7 +497,8 @@ internal class Dashboard(
 
     private fun evaluateNow(): Double? = (tryEval(expr.text, scope(), units()) as? EvalResult.Ok)?.value
 
-    private fun show(text: String) {
+    private fun show(text: String, work: Work? = null, input: String = expr.text) {
+        currentAnswer = work?.let { input to it }; resultActions.refresh()
         result.text = text
         AppState.setResult(text)
     }
@@ -477,10 +507,11 @@ internal class Dashboard(
     private fun equals() {
         val src = expr.text.trim()
         if (src.isEmpty()) return
-        evaluateNow()?.let { v -> ans = v; KeypadHub.answer = v.toString(); show(showNumber(v)); return }
+        evaluateNow()?.let { v -> ans = v; KeypadHub.answer = v.toString(); val text = showNumber(v); show(text, Work("Value", emptyList(), text), src); return }
         val action = actionsFor(src).first()
-        result.text = "Working…"
-        worker({ runAction(action, src, units()) }) { w, err -> show(w?.result ?: err) }
+        currentAnswer = null; resultActions.refresh()
+            result.text = "Working…"
+        worker({ runAction(action, src, units()) }) { w, err -> show(w?.result ?: err, w, src) }
     }
 }
 
