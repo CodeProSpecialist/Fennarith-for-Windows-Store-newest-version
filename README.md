@@ -50,9 +50,6 @@ Fennarith opens in a 1024 × 768 window (smaller screens get 96% of the space).
 reveals the solution to the problem you are working on one step at a time, so you can try each step first.
 ![Helpful Next Step info](docs/screenshots/next-step.png)
 
-**Settings** — Microsoft Store license, Restore purchase, Check for updates, decimal places and About
-![Settings](docs/screenshots/settings.png)
-
 Fennarith for Windows has no ads and no Google AdMob code. It is a 30-day free
 trial; after that it must be purchased from the Microsoft Store.
 
