@@ -10,7 +10,7 @@ import kotlin.math.*
 class CollegeIndependentSampleTest {
     private fun near(x: Double,y: Double) = x.isFinite() && abs(x-y)<=2e-7*maxOf(1.0,abs(y))
     private fun num(s:String):Double {
-        val t=s.trim().replace("−","-")
+        val t=s.substringAfterLast("≈").trim().replace("−","-")
         val p=t.split("/")
         return if(p.size==2) p[0].toDouble()/p[1].toDouble() else t.toDouble()
     }

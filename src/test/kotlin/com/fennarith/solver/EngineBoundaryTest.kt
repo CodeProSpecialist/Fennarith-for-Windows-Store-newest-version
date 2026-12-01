@@ -38,7 +38,7 @@ class EngineBoundaryTest {
                             "Polar arc length" -> 6.0
                             else -> error("Missing independent expected value: $choice")
                         }
-                        assertEquals(expected, evaluate(work.result), 1e-7)
+                        assertEquals(expected, evaluate(work.result.substringAfterLast("≈").trim()), 1e-7)
                     }
                 } catch (e: Throwable) {
                     failures += "${tool.id}/$choice: ${e.message}"
