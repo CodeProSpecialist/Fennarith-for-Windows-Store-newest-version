@@ -44,12 +44,37 @@ class PopOutConversionTest {
     }
 
     @Test fun panelHasAllButtons() = withPad { _, pad, press ->
-        for (b in listOf("Fraction to Decimal", "Decimal to Fraction", "Convert to decimal", "Insert", "Steps", "Clear boxes", "📋 Copy", "📥 Paste", "Close")) {
+        for (b in listOf("Fraction to Decimal", "Decimal to Fraction", "Convert to decimal", "Insert", "Steps", "Clear text", "📋 Copy fraction", "📥 Paste", "Close")) {
             assertTrue("Missing $b", buttons(pad).any { it.text == b || (b == "Convert to decimal" && it.text.startsWith("Convert")) })
         }
         press("Fraction to Decimal")
         assertEquals(true, pad.convertMode)
         assertTrue(pad.decimalField.isShowingInLayout())
+    }
+
+    @Test fun typeAFractionPanel() {
+        var pad: Keypad? = null
+        withPad { _, p, press ->
+            pad = p
+            press("½ Type a fraction")
+            assertNull(p.convertMode)
+            assertTrue(p.decimalField.isShowingInLayout())
+            assertTrue(buttons(p).any { it.text == "📋 Copy fraction" })
+            assertTrue(buttons(p).any { it.text == "Clear text" })
+            p.numeratorBox.text = "3"; p.denominatorBox.text = "x+1"
+        }
+        SwingUtilities.invokeAndWait {}   // let the live fraction box update
+        SwingUtilities.invokeAndWait {
+            val p = pad!!
+            assertEquals("3/(x+1)", p.decimalField.text)
+            assertFalse(p.decimalField.isEditable)
+            buttons(p).last { it.text == "Clear text" }.doClick(0)
+        }
+        SwingUtilities.invokeAndWait {}
+        SwingUtilities.invokeAndWait {
+            val p = pad!!
+            assertEquals("", p.numeratorBox.text + p.denominatorBox.text + p.decimalField.text)
+        }
     }
 
     private fun JTextArea.isShowingInLayout() = generateSequence(parent) { it.parent }.takeWhile { it !is Keypad }.all { it.isVisible }
@@ -69,7 +94,7 @@ class PopOutConversionTest {
         pad.numeratorBox.text = "1"; pad.denominatorBox.text = "0"; pad.runConvert()
         assertTrue(pad.statusText.contains("0"))
         // Clear empties every box.
-        press("Clear boxes")
+        press("Clear text")
         assertEquals("", pad.numeratorBox.text + pad.denominatorBox.text + pad.decimalField.text)
         // A selected fraction loads into the boxes, converts, and Insert puts the decimal back over it.
         f.text = "x + 3/4 = 2"; f.select(4, 7)
@@ -100,7 +125,7 @@ class PopOutConversionTest {
         assertEquals("1" to "2", pad.numeratorBox.text to pad.denominatorBox.text)
         press("Insert")
         assertEquals("y = 1/2x", f.text)
-        press("Clear boxes")
+        press("Clear text")
         assertEquals("", pad.numeratorBox.text + pad.denominatorBox.text + pad.decimalField.text)
     }
 

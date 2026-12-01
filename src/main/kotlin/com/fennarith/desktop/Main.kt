@@ -1479,7 +1479,7 @@ internal object KeypadHub {
     /** Type a fraction: pops the keyboard out if needed and opens the numerator and denominator boxes. */
     fun typeFraction() {
         rememberTarget()
-        if (floating == null) popOut()
+        if (floatingPad == null) popOut()
         floatingPad?.openFraction()
     }
 
@@ -1614,6 +1614,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     private var lastWork: Work? = null
     private var lastSource = ""
     private val convertButton = PillButton("Convert", primary = true, small = true) { runConvert() }
+    private val copyButton = PillButton("📋 Copy fraction", small = true) { panelText()?.let { copyText(it) } }
     private val stepsButton = PillButton("Steps", small = true) {
         val w = lastWork ?: return@PillButton
         KeypadHub.owner?.let { showStepByStep(it, if (convertMode == true) "Fraction to Decimal" else "Decimal to Fraction", lastSource, w) }
@@ -1662,8 +1663,12 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     private fun setMode(mode: Boolean?) {
         convertMode = mode
         fractionTitle.text = when (mode) { null -> "Type a fraction"; true -> "Fraction to Decimal"; false -> "Decimal to Fraction" }
-        decimalLabel.text = if (mode == false) "Decimal" else "= Decimal"
-        decimalRow.forEach { it.isVisible = mode != null }
+        decimalLabel.text = when (mode) { null -> "Fraction"; false -> "Decimal"; true -> "= Decimal" }
+        // Plain fraction entry: the third box shows the fraction as one line, ready to copy.
+        decimalRow.forEach { it.isVisible = true }
+        decimalBox.isEditable = mode != null
+        copyButton.text = if (mode == true) "📋 Copy decimal" else "📋 Copy fraction"
+        if (mode == null) showFraction()
         convertButton.isVisible = mode != null
         stepsButton.isVisible = mode != null
         convertButton.text = when (mode) { false -> "Convert to fraction"; else -> "Convert to decimal" }
@@ -1696,6 +1701,11 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             lastWork = null
             status.text = e.message ?: "That can't be converted."
         }
+    }
+
+    /** In plain fraction entry, mirrors the numerator and denominator as a/b in the third box. */
+    private fun showFraction() {
+        if (convertMode == null) decimalBox.text = fractionText() ?: ""
     }
 
     /** Empties the numerator, denominator and decimal boxes and the result line. */
@@ -1902,6 +1912,13 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 })
             }
             denominator.addFocusListener(object : java.awt.event.FocusAdapter() { override fun focusGained(e: java.awt.event.FocusEvent) { lastFraction = denominator } })
+            listOf(numerator, denominator).forEach { box ->
+                box.document.addDocumentListener(object : javax.swing.event.DocumentListener {
+                    override fun insertUpdate(e: javax.swing.event.DocumentEvent) = SwingUtilities.invokeLater { showFraction() }
+                    override fun removeUpdate(e: javax.swing.event.DocumentEvent) = SwingUtilities.invokeLater { showFraction() }
+                    override fun changedUpdate(e: javax.swing.event.DocumentEvent) {}
+                })
+            }
             fun gbc(x: Int, y: Int, wx: Double = 0.0, wy: Double = 0.0, w: Int = 1) = GridBagConstraints().apply {
                 gridx = x; gridy = y; gridwidth = w; weightx = wx; weighty = wy; insets = Insets(3, 3, 3, 3)
                 fill = if (wx > 0) GridBagConstraints.BOTH else GridBagConstraints.NONE; anchor = GridBagConstraints.WEST
@@ -1924,8 +1941,8 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 add(convertButton)
                 add(PillButton("Insert", primary = true, small = true) { panelText()?.let { KeypadHub.insertConverted(it) } })
                 add(stepsButton)
-                add(PillButton("Clear boxes", small = true) { clearBoxes() })
-                add(PillButton("📋 Copy", small = true) { panelText()?.let { copyText(it) } })
+                add(PillButton("Clear text", small = true) { clearBoxes() })
+                add(copyButton)
                 add(PillButton("📥 Paste", small = true) { lastFraction.requestFocusInWindow(); lastFraction.paste() })
                 add(PillButton("Close", small = true) {
                     fraction.isVisible = false
