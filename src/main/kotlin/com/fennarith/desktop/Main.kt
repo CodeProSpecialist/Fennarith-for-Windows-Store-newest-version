@@ -348,7 +348,10 @@ private class Desktop(private val store: StoreAccess) {
         }
         return page(
             row(JLabel("Course").apply { labelFor = courses }, courses,
-                JLabel("Problem (1–$COLLEGE_PROBLEMS_PER_COURSE)").apply { labelFor = number }, number, solve, plot),
+                JLabel("Problem (1–$COLLEGE_PROBLEMS_PER_COURSE)").apply { labelFor = number }, number, solve, plot,
+                PillButton("Pop Out Math Keyboard ⧉", small = true) { KeypadHub.popOut() }.apply {
+                    toolTipText = "Open the floating math keyboard; use Solve to enter your own expression"
+                }),
             content,
         )
     }
@@ -797,7 +800,7 @@ private class Desktop(private val store: StoreAccess) {
                     }
                 })
             },
-            Keypad(compact = true),
+            Keypad(compact = true, toolsNumberPad = true),
         )
     }
 
@@ -832,7 +835,7 @@ private class Desktop(private val store: StoreAccess) {
                     withMathClipboard(graphInput, scrollBox(graphInput, 640)), graphAngle), BorderLayout.NORTH)
                 // The graph needs the height, so the keyboard floats here instead of docking.
                 add(row(plot, zoomIn, zoomOut, reset,
-                    PillButton("⌨ Math Keyboard ⧉") { KeypadHub.popOut() }.apply {
+                    PillButton("Pop Out Math Keyboard ⧉") { LastInput.target = graphInput; graphInput.requestFocusInWindow(); KeypadHub.popOut() }.apply {
                     toolTipText = "Open the math keyboard in its own window"
                 }), BorderLayout.SOUTH)
             },
@@ -1479,7 +1482,7 @@ internal object KeypadHub {
  * of a scientific calculator: f(x), calculus tools, constants and units.
  * Keys type into the box last clicked and never take focus.
  */
-internal class Keypad(compact: Boolean = false, private val floating: Boolean = false, private val embedded: Boolean = false) : JPanel(BorderLayout(0, 6)) {
+internal class Keypad(compact: Boolean = false, private val floating: Boolean = false, private val embedded: Boolean = false, private val toolsNumberPad: Boolean = false) : JPanel(BorderLayout(0, 6)) {
     private fun fractionBox() = JTextArea(1, 18).apply {
         lineWrap = true
         font = font.deriveFont(20f)
@@ -1667,7 +1670,10 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
 
         PADS.forEachIndexed { i, (_, keys) ->
             val grid = JPanel(java.awt.GridLayout(0, 5, 4, 4)).apply { isOpaque = false }
-            keys.forEach { k -> grid.add(key(k, size).apply { preferredSize = Dimension(70, keyHeight) }) }
+            keys.forEach { k ->
+                if (toolsNumberPad && i == 0 && k.label == "x") grid.add(JPanel().apply { isOpaque = false })
+                else grid.add(key(k, size).apply { preferredSize = Dimension(70, keyHeight) })
+            }
             body.add(grid, i.toString())
         }
 
@@ -1823,6 +1829,8 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             }, BorderLayout.EAST)
         }
     }
+
+    internal fun showAlgebraKeys() = show(1)
 
     private fun show(i: Int) {
         current = i
