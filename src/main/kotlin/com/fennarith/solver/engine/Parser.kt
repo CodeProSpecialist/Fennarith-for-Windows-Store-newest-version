@@ -95,7 +95,7 @@ private fun barsToAbs(src: String): String {
  * Without this, xy would be read as a single unknown variable.
  */
 private fun splitIdentifier(word: String): List<Tok> {
-    val known = FUNCS + CONSTANTS.keys + setOf("theta", "inf")
+    val known = FUNCS + CONSTANTS.keys + setOf("theta", "inf", "ans")
     if (word in known || word.length == 1) return listOf(Tok.Id(word))
     val out = mutableListOf<Tok>()
     var i = 0
@@ -134,6 +134,21 @@ private fun tokenize(src: String): List<Tok> {
                     fail("That decimal is incomplete.")
                 }
                 var end = j
+                // A repeating decimal such as 0.1(6) is a single numeric literal.
+                if (dots == 1 && j < s.length && s[j] == '(') {
+                    var k = j + 1
+                    while (k < s.length && s[k].isDigit()) k++
+                    if (k > j + 1 && k < s.length && s[k] == ')') {
+                        val decimal = decimalToFraction(s.substring(i, k + 1)).result.split('/')
+                        val numerator = decimal[0].toBigInteger()
+                        val denominator = decimal.getOrElse(1) { "1" }.toBigInteger()
+                        val value = java.math.BigDecimal(numerator).divide(java.math.BigDecimal(denominator), java.math.MathContext.DECIMAL128).toDouble()
+                        if (!value.isFinite()) fail("That number is too large to work with.")
+                        out += Tok.Num(value)
+                        i = k + 1
+                        continue
+                    }
+                }
                 // Scientific notation, but only when real digits follow the e.
                 if (j < s.length && (s[j] == 'e' || s[j] == 'E')) {
                     var k = j + 1
