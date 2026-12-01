@@ -1597,7 +1597,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             Ins("( )", "()", 1, B), Ins("x"), Ins("y"), Ins("z"), Ins("^", tone = O, tip = "power"),
             Ins("a/b", "()/()", 4, B, "fraction"), Ins("x²", "^2"), Ins("x³", "^3"), Ins("xⁿ", "^"), Ins("=", tone = O),
             Ins("√", "sqrt()", 1, B, "square root"), Ins("∛", "cbrt()", 1, tip = "cube root"), Ins("|x|", "abs()", 1, tip = "absolute value"),
-            Do("±", "change the sign of the selection, or type a minus", Tone.DIGIT) { it.negate() }, Ins("+", tone = O),
+            Do("±", "toggle + or - at the cursor", Tone.DIGIT) { it.negate() }, Ins("+", tone = O),
             Ins("<", tone = B), Ins(">", tone = B), Ins("≤", "<=", tone = B), Ins("≥", ">=", tone = B), Ins("−", "-", tone = O),
         )
         val TRIG = listOf(
@@ -1870,7 +1870,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             Ins("x"), Ins("π", "pi"), Ins("=", "="),
             Do("Compute", "Calculate in the active Fennarith page") { KeypadHub.calculate() },
             Do("Ans", "Insert last answer") { k -> KeypadHub.answer?.let { k.insert("($it)", 0) } },
-            Do("±", "Change sign") { it.negate() },
+            Do("±", "Toggle + or - at the cursor") { it.negate() },
             Do("⌫", "Delete before cursor") { it.backspace() },
             Do("Clear", "Clear active input") { it.clearBox() }
         )
@@ -1960,10 +1960,31 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
 
     fun negate() {
         val t = target() ?: return
-        val selected = t.selectedText
-        if (!selected.isNullOrEmpty()) t.replaceSelection("-($selected)") else t.replaceSelection("-")
-        t.requestFocusInWindow()
+        toggleSignAtCursor(t)
     }
+}
+
+/** Toggle a literal sign at the caret without negating or replacing the surrounding expression. */
+internal fun toggleSignAtCursor(field: javax.swing.text.JTextComponent) {
+    if (!field.isEditable || !field.isEnabled) return
+    val caret = field.caretPosition
+    val text = field.text
+    fun isSign(c: Char) = c == '+' || c == '-' || c == '−'
+    val at = when {
+        caret > 0 && isSign(text[caret - 1]) -> caret - 1
+        caret < text.length && isSign(text[caret]) -> caret
+        else -> -1
+    }
+    if (at >= 0) {
+        val replacement = if (text[at] == '+') "-" else "+"
+        field.select(at, at + 1)
+        field.replaceSelection(replacement)
+        field.caretPosition = at + 1
+    } else {
+        field.caretPosition = caret
+        field.replaceSelection("-")
+    }
+    field.requestFocusInWindow()
 }
 
 /** Wraps an entry box in a scroll pane whose vertical bar is always visible. */
