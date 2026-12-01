@@ -1074,7 +1074,8 @@ private val ABOUT_HTML = """
 <p>Algebra, calculus and college math solver with worked steps<br>
 Copyright &copy; 2026 David Roark.<br>
 Licensed under the GNU General Public License v3.0 (GPL-3.0). This program comes
-with ABSOLUTELY NO WARRANTY.</p>
+with ABSOLUTELY NO WARRANTY. Source code:
+<a href="https://github.com/CodeProSpecialist/Fennarith-for-Windows-Store-newest-version">github.com/CodeProSpecialist/Fennarith-for-Windows-Store-newest-version</a></p>
 
 <h3>Privacy and data storage</h3>
 <p>Everything you type and every answer stays on your computer. Fennarith never
