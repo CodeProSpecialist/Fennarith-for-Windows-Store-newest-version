@@ -24,6 +24,15 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw 'Capture helper compilation failed.' }
           java -Xmx2g '-Djava.awt.headless=false' -cp 'build/media-classes;build/install/fennarith-windows-store/lib/*' StoreMedia build/store-media build/trailer-stills
           if ($LASTEXITCODE -ne 0) { throw 'App capture failed.' }
+      - name: Install FFmpeg
+        shell: pwsh
+        run: |
+          if (-not (Get-Command ffmpeg -ErrorAction SilentlyContinue)) {
+            choco install ffmpeg --yes --no-progress
+            if ($LASTEXITCODE -ne 0) { throw 'FFmpeg installation failed.' }
+          }
+          ffmpeg -version
+          if ($LASTEXITCODE -ne 0) { throw 'FFmpeg is unavailable.' }
       - name: Encode and validate both trailer sizes
         shell: pwsh
         run: .\.github\store-media\encode.ps1
@@ -32,3 +41,11 @@ jobs:
           name: Fennarith-Windows-Store-Media
           path: build/store-media/
           if-no-files-found: error
+      - uses: actions/upload-artifact@v5
+        if: failure()
+        with:
+          name: Fennarith-captured-stills
+          path: |
+            build/store-media/
+            build/trailer-stills/*.png
+          if-no-files-found: ignore
