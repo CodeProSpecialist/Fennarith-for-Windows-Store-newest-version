@@ -57,7 +57,7 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
     val quarterTurn = { if (angle == Angle.DEG) Math.IEEEremainder(a0, 360.0) / 90.0 else a0 / (Math.PI / 2) }
     val axis = {
         val q = quarterTurn()
-        if (abs(q) <= 4 && q == Math.rint(q)) Math.floorMod(q.toInt(), 4) else -1
+        if (q.isFinite() && abs(q) <= 1e12 && q == Math.rint(q)) Math.floorMod((q % 4).toInt(), 4) else -1
     }
     val fromR = { x: Double -> if (angle == Angle.DEG) x * 180.0 / Math.PI else x }
 
@@ -90,9 +90,9 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
         "sinh" -> { need(1); Math.sinh(a0) }
         "cosh" -> { need(1); Math.cosh(a0) }
         "tanh" -> { need(1); Math.tanh(a0) }
-        "asinh" -> { need(1); Math.log(a0 + Math.sqrt(a0 * a0 + 1)) }
-        "acosh" -> { need(1); if (a0 < 1) fail("acosh needs a number of at least 1."); Math.log(a0 + Math.sqrt(a0 * a0 - 1)) }
-        "atanh" -> { need(1); if (a0 <= -1 || a0 >= 1) fail("atanh needs a number strictly between −1 and 1."); 0.5 * Math.log((1 + a0) / (1 - a0)) }
+        "asinh" -> { need(1); kotlin.math.asinh(a0) }
+        "acosh" -> { need(1); if (a0 < 1) fail("acosh needs a number of at least 1."); kotlin.math.acosh(a0) }
+        "atanh" -> { need(1); if (a0 <= -1 || a0 >= 1) fail("atanh needs a number strictly between −1 and 1."); kotlin.math.atanh(a0) }
         "ncr", "npr" -> {
             need(2)
             val nn = a0; val r = args[1]
@@ -101,7 +101,10 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
             if (ri > ni) 0.0 else {
                 val k = if (n.n == "ncr") minOf(ri, ni - ri) else ri
                 var acc = 1.0
-                for (i in 0 until k) acc = if (n.n == "ncr") acc * (ni - i) / (i + 1) else acc * (ni - i)
+                for (i in 0 until k) {
+                    acc = if (n.n == "ncr") acc * ((ni - i).toDouble() / (i + 1)) else acc * (ni - i)
+                    if (!acc.isFinite()) fail("That count is too large to show.")
+                }
                 if (!acc.isFinite()) fail("That count is too large to show.")
                 Math.rint(acc)
             }
