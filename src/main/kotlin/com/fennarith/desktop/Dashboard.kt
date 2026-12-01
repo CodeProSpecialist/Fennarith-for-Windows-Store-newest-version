@@ -344,11 +344,7 @@ internal class Dashboard(
                 maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
             }
         }
-        val popOut = object : PillButton("Pop Out Math Keyboard ⧉", fill = Accent.Blue, small = true, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
-            foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
-            toolTipText = "Open the floating math keyboard"
-        }
-        return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄").also { (it.getComponent(0) as JPanel).add(JPanel(BorderLayout()).apply { isOpaque = false; border = BorderFactory.createEmptyBorder(5, 0, 0, 0); add(popOut, BorderLayout.NORTH) }, BorderLayout.EAST) }
+        return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄")
             .add(converter("Decimal → Fraction", "0.75") { decimalToFraction(it) })
             .add(converter("Fraction → Decimal", "2/3") { fractionToDecimal(it) })
             .add(converter("Number → Scientific notation", "123400") {
@@ -411,7 +407,21 @@ internal class Dashboard(
             result.text = "Working…"
             worker({ runAction(a, src, units()) }) { w, err -> show(w?.result ?: err, w, src) }
         }
-        return DashCard(null, "Quick Operations", "Works on the Expression above", Accent.Purple, "⚡")
+        val popOut = object : PillButton("Pop Out Math Keyboard ⧉", fill = Accent.Blue, small = true, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
+            foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
+            toolTipText = "Open the floating math keyboard"
+        }
+        return DashCard(null, "Quick Operations", "Works on the Expression above", Accent.Purple, "⚡").also { card ->
+            // Same row as the title, so the subtitle stays in the tinted bar.
+            val head = card.getComponent(0) as JPanel
+            val title = (head.layout as BorderLayout).getLayoutComponent(BorderLayout.NORTH)
+            head.remove(title)
+            head.add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(title, BorderLayout.CENTER)
+                add(popOut, BorderLayout.EAST)
+            }, BorderLayout.NORTH)
+        }
             .add(JPanel(GridLayout(2, 3, 8, 8)).apply {
                 isOpaque = false
                 add(op("Simplify", "✔", Accent.Purple, Accent.SoftPurple, "Collect like terms") { act(Action.SIMPLIFY) })
