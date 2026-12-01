@@ -1501,7 +1501,7 @@ internal object KeypadHub {
             pack()
             val gc = owner?.graphicsConfiguration
             val bounds = gc?.bounds ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
-            val insets = gc?.let { Toolkit.getDefaultToolkit().getScreenInsets(it) } ?: Insets(0, 0, 0, 0)
+            val insets = gc?.let { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(it) } ?: Insets(0, 0, 0, 0)
             val usableWidth = bounds.width - insets.left - insets.right
             val usableHeight = bounds.height - insets.top - insets.bottom
             setSize(minOf(1330, usableWidth.coerceAtLeast(1)), minOf(488, usableHeight.coerceAtLeast(1)))
