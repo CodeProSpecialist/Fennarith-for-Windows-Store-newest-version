@@ -205,7 +205,7 @@ internal class Dashboard(
         input.actionMap.put("solve", object : AbstractAction() { override fun actionPerformed(e: java.awt.event.ActionEvent) = run() })
         return DashCard(1, "Equation Solver", null, Accent.Blue, "❓")
             .add(JLabel("Enter an equation to solve:"))
-            .add(JPanel(BorderLayout(8, 0)).apply { isOpaque = false; add(pane, BorderLayout.CENTER); add(JPanel(GridLayout(2, 1, 0, 6)).apply { isOpaque = false; add(solve); add(clear) }, BorderLayout.EAST) })
+            .add(JPanel(BorderLayout(8, 0)).apply { isOpaque = false; add(withMathClipboard(input, pane), BorderLayout.CENTER); add(JPanel(GridLayout(2, 1, 0, 6)).apply { isOpaque = false; add(solve); add(clear) }, BorderLayout.EAST) })
             .add(JLabel("Solution(s):"))
             .add(out)
             .add(JPanel(BorderLayout()).apply { isOpaque = false; add(JLabel("Supports =, <, >, ≤, ≥").apply { foreground = Ink.Muted; font = font.deriveFont(font.size2D * 0.85f) }, BorderLayout.WEST); add(steps, BorderLayout.EAST) })
@@ -233,8 +233,8 @@ internal class Dashboard(
             .add(JPanel(GridBagLayout()).apply {
                 isOpaque = false
                 val c = GridBagConstraints().apply { insets = Insets(3, 3, 3, 8); anchor = GridBagConstraints.WEST }
-                c.gridx = 0; c.gridy = 0; add(JLabel("Numerator"), c); c.gridx = 1; add(num, c)
-                c.gridx = 0; c.gridy = 1; add(JLabel("Denominator"), c); c.gridx = 1; add(den, c)
+                c.gridx = 0; c.gridy = 0; add(JLabel("Numerator"), c); c.gridx = 1; add(withMathClipboard(num), c)
+                c.gridx = 0; c.gridy = 1; add(JLabel("Denominator"), c); c.gridx = 1; add(withMathClipboard(den), c)
                 c.gridx = 2; c.gridy = 0; c.gridheight = 2; add(sign, c)
             })
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 8, 0)).apply { isOpaque = false; add(JLabel("Preview:")); add(preview) })
@@ -255,7 +255,7 @@ internal class Dashboard(
                 add(JLabel(label), BorderLayout.NORTH)
                 add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
                     isOpaque = false
-                    add(input); add(JLabel("→")); add(out)
+                    add(withMathClipboard(input)); add(JLabel("→")); add(out)
                     add(PillButton("Copy", small = true) { copyText(out.text) })
                 }, BorderLayout.CENTER)
                 maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
@@ -299,7 +299,7 @@ internal class Dashboard(
         return DashCard(4, "Common Conversions", null, Accent.Blue, "📏")
             .add(pick.apply { maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height) })
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply { isOpaque = false; add(dir); add(swap) })
-            .add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply { isOpaque = false; add(input); add(JLabel("=")); add(out) })
+            .add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply { isOpaque = false; add(withMathClipboard(input)); add(JLabel("=")); add(out) })
             .add(JLabel("<html>45° = π/4 rad · 0.25 = 25% · 2 ft = 24 in<br>1 m ≈ 3.28084 ft · 1 km ≈ 0.621371 mi</html>").apply { foreground = Ink.Muted })
     }
 
@@ -406,7 +406,7 @@ internal class Dashboard(
             layout = BoxLayout(this, BoxLayout.Y_AXIS)
             fun line(c: JComponent) { c.alignmentX = 0f; add(c); add(Box.createVerticalStrut(6)) }
             line(JLabel("Expression"))
-            line(exprPane)
+            line(withMathClipboard(expr, exprPane))
             line(JLabel("Result (Ans)"))
             line(result)
             line(JPanel(GridLayout(1, 3, 6, 0)).apply {
