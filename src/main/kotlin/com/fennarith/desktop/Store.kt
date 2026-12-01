@@ -15,9 +15,7 @@ import javax.swing.*
 
 /*
  * Microsoft Store access for the MSIX build: the 30-day free trial, purchase,
- * Restore purchase and Store update notices. A port of Duskarith's
- * webcam_store_ui / webcam_store_health / webcam_store_license, with the same
- * rules:
+ * Restore purchase and Store update notices, with these rules:
  *
  *  - Every Store query runs in a helper process (store-helper.ps1), so a Store
  *    hang or crash can never take Fennarith down.
@@ -44,7 +42,7 @@ private const val UPDATE_FIRST_MS = 15_000
 private const val UPDATE_EVERY_MS = 15 * 60 * 1000
 
 data class StoreLicense(val active: Boolean, val trial: Boolean, val expiration: Instant?, val productId: String = "") {
-    /** 'trial', 'expired', 'purchased' or 'unlicensed', as in Duskarith. */
+    /** 'trial', 'expired', 'purchased' or 'unlicensed'. */
     fun status(now: Instant = Instant.now()): String = when {
         trial -> if (!active || expiration == null || !now.isBefore(expiration)) "expired" else "trial"
         active -> "purchased"
@@ -521,7 +519,7 @@ class StoreAccess(private val openMain: () -> JFrame) {
         }
     }
 
-    // ---- Store updates: 15 s after start, then every 15 minutes, as in Duskarith ----
+    // ---- Store updates: 15 s after start, then every 15 minutes ----
 
     private var updateDue = 0L
 

@@ -2,7 +2,7 @@
 #
 # Fennarith asks Microsoft Store about its license and updates through this
 # script, run in its own Windows PowerShell 5.1 process, the same way
-# Duskarith runs its Store checks in a helper process: a Store hang or crash
+# Fennarith runs its Store checks in a helper process: a Store hang or crash
 # can never take the calculator down. Launched by the packaged app, the
 # process inherits Fennarith's package identity, which StoreContext needs.
 #

@@ -77,7 +77,7 @@ Built for a long night of pencil-and-paper homework:
 
 ## Free trial: remember this
 
-**Fennarith has a 30-day free trial in the Microsoft Store, the same as Duskarith.**
+**Fennarith has a 30-day free trial in the Microsoft Store.**
 
 - **Turn it on in Partner Center** for every submission: Pricing and
   availability > Free trial > **30 days**. The app does not decide the
@@ -98,7 +98,7 @@ Built for a long night of pencil-and-paper homework:
 - **Settings tab:** Restore purchase, Check for updates, and About, which
   opens the About window.
 - **Store updates** are checked 15 seconds after start and every 15 minutes
-  (within Duskarith's Store fetch limits); a found update shows "A new version
+  (within the Microsoft Store's fetch limits); a found update shows "A new version
   of Fennarith is available" with Open Microsoft Store.
 - Store checks run in a separate PowerShell helper (`store-helper.ps1`), so a
   Store problem can never crash Fennarith. A failed check keeps Fennarith

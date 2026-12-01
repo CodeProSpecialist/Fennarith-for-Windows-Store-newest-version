@@ -2,7 +2,7 @@
 #
 # The MSIX package (not the MSI) is what gives Fennarith a Microsoft Store
 # license, so the 30-day free trial, purchase, Restore purchase and Store
-# update notices all need this build. Modeled on Duskarith's make-msix.bat.
+# update notices all need this build.
 #
 # Needs: JDK 21 (jpackage) and the Windows 11 SDK 10.0.26100.0 (MakeAppx).
 # The first run asks for the three identity values from Partner Center
