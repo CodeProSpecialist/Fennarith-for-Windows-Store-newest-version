@@ -298,7 +298,7 @@ internal class Dashboard(
             foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
             toolTipText = "Open the floating math keyboard"
         }
-        return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄").also { (it.getComponent(0) as JPanel).add(popOut, BorderLayout.EAST) }
+        return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄").also { (it.getComponent(0) as JPanel).add(JPanel(BorderLayout()).apply { isOpaque = false; border = BorderFactory.createEmptyBorder(5, 0, 0, 0); add(popOut, BorderLayout.NORTH) }, BorderLayout.EAST) }
             .add(converter("Decimal → Fraction", "0.75") { decimalToFraction(it) })
             .add(converter("Fraction → Decimal", "2/3") { fractionToDecimal(it) })
             .add(converter("Number → Scientific notation", "123400") {

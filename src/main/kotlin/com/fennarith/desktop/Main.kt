@@ -1706,7 +1706,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     init {
         background = Ink.Void
         border = BorderFactory.createEmptyBorder(6, 6, 6, 6)
-        val size = if (floating) 11f else if (compact) 17f else 20f
+        val size = if (floating) 13f else if (compact) 17f else 20f
         val keyHeight = if (floating) 20 else if (compact) 32 else 40
 
         // Pad switcher, like the Android pill row.
@@ -1841,7 +1841,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             val grid = JPanel(GridBagLayout()).apply {
                 isOpaque = false
                 keys.forEachIndexed { i, k ->
-                    add(PhysicalKey(k.label, face, edge, text, 10f) {
+                    add(PhysicalKey(k.label, face, edge, text, 12f) {
                         when (k) {
                             is Ins -> insert(k.text, k.back)
                             is Do -> k.run(this@Keypad)
