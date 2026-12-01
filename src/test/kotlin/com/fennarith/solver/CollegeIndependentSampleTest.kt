@@ -129,6 +129,82 @@ class CollegeIndependentSampleTest {
                 val n=22*a+b;values(n*sin(PI/n),n*tan(PI/n))
             }
             "Mathematics for Secondary Teachers" -> r=="All real x"
+            "Advanced Calculus" -> {
+                val f=compileFn(r.substringAfter("="))
+                fun factorial(n:Int)=(1..n).fold(1.0){acc,k->acc*k}
+                listOf(-.2,-.1,0.0,.1,.2).all{t->
+                    val expected=(0..6).sumOf{k->(0..k step 2).sumOf{j->
+                        (-1.0).pow(j/2)*y.pow(j)*x.pow(k-j)/factorial(j)/factorial(k-j)
+                    }*t.pow(k)}
+                    near(f(t),expected)
+                }
+            }
+            "Advanced Linear Algebra" -> r=="Eigenvalue $a, Jordan block sizes 3 and 1."
+            "Ordinary Differential Equations" -> r=="y(t) = (t + "+b+"t²)e^(-"+a+"t)"
+            "Partial Differential Equations" -> r=="u(x,t) = e^(-"+(b*a*a)+"t)sin("+a+"x) + e^(-"+(b*(a+1)*(a+1))+"t)sin("+(a+1)+"x)"
+            "Dynamical Systems" -> {
+                val rate=(22*x+y)/250+.15
+                fun stability(slope:Double)=when{
+                    abs(abs(slope)-1)<1e-12->"linear test inconclusive"
+                    abs(slope)<1->"attracting"
+                    else->"repelling"
+                }
+                values(0.0,1-1/rate)&&r.contains("0 ("+stability(rate)+")")&&r.endsWith("("+stability(2-rate)+")")
+            }
+            "Mathematical Modeling" -> near(num(r.removeSuffix(" min")),100*ln(x)/y)
+            "Real Analysis I" -> {
+                val p=x/(x+y)
+                values(p.pow(a)*(1-p).pow(b),p)
+            }
+            "Real Analysis II" -> r=="n[$a/(n+1) + $b/(n+2)] → "+(a+b)
+            "Fourier Analysis" -> values(x*y/2,2.0,x*y/2,3.0)
+            "Euclidean Geometry" -> {
+                val sides=listOf(x,x+y,y+1)
+                val c=acos((sides[0].pow(2)+sides[1].pow(2)-sides[2].pow(2))/(2*sides[0]*sides[1]))
+                val area=sides[0]*sides[1]*sin(c)/2
+                val angles=sides.indices.map{i->
+                    val u=sides[(i+1)%3];val v=sides[(i+2)%3]
+                    Math.toDegrees(acos((u*u+v*v-sides[i]*sides[i])/(2*u*v)))
+                }
+                values(area,sides.sum(),*angles.toDoubleArray())
+            }
+            "Cryptography" -> {
+                val p=1019.toBigInteger();val base=2.toBigInteger()
+                val e=7*a+b;val f=9*b+a
+                r=="Public values "+base.modPow(e.toBigInteger(),p)+" and "+base.modPow(f.toBigInteger(),p)+". Shared residue "+base.modPow((e*f).toBigInteger(),p)+"."
+            }
+            "Design Theory" -> {
+                val v=a+b+8;val rep=y*(v-1)/(a-1);val blocks=v*rep/x
+                values(rep,blocks)&&r.endsWith(if(rep==floor(rep)&&blocks==floor(blocks))"Passes these necessary tests." else "No such design.")
+            }
+            "Stochastic Processes" -> {
+                val m=Regex("""π = \(([^,]+), ([^)]+)\), λ₂ = (.+)""").matchEntire(r)
+                m!=null&&near(num(m.groupValues[1]),y/(x+y))&&near(num(m.groupValues[2]),x/(x+y))&&near(num(m.groupValues[3]),1-(x+y)/50)
+            }
+            "Numerical Analysis" -> {
+                val h=y/20
+                scalar(exp(x/4)*(8*sinh(h/2)-sinh(h))/(3*h))
+            }
+            "Linear Programming" -> {
+                val vertices=listOf(0.0 to 0.0,4.0 to 0.0,3.0 to 2.0,0.0 to 3.5)
+                val best=vertices.maxOf{(p,q)->x*p+y*q}
+                val m=Regex("""Maximum ([^ ]+) at (.+)""").matchEntire(r)
+                if(m==null||!near(num(m.groupValues[1]),best))false else {
+                    val points=Regex("""\(([^,]+), ([^)]+)\)""").findAll(m.groupValues[2]).map{num(it.groupValues[1]) to num(it.groupValues[2])}.toList()
+                    val expected=vertices.filter{(p,q)->near(x*p+y*q,best)}
+                    points.size==expected.size&&points.toSet()==expected.toSet()
+                }
+            }
+            "Game Theory" -> values((y+2)/(x+y+3),(y+1)/(x+y+3),(x*y-2)/(x+y+3))
+            "Trigonometry" -> {
+                val families=r.substringBefore("(k").split(Regex("""\s+or\s+"""))
+                val roots=families.mapNotNull{part->
+                    val expr=part.substringAfter("x = ","").trim()
+                    runCatching{listOf(0.0,1.0,2.0).map{k->evaluate(expr,mapOf("k" to k))}}.getOrNull()
+                }
+                roots.size==2&&roots.all{seq->seq.all{t->near(sin(x*t+y),.5)}&&near(abs(seq[1]-seq[0]),2*PI/x)}&&
+                    abs(sin((roots[0][0]-roots[1][0])*x/2))>1e-5
+            }
             else -> null
         }
     }
@@ -153,6 +229,6 @@ class CollegeIndependentSampleTest {
         java.io.File("build/mathcheck").mkdirs()
         java.io.File("build/mathcheck/college-independent.txt").writeText(report)
         println(report)
-        assertTrue(report,failures.isEmpty())
+        assertTrue(report,failures.isEmpty() && uncovered.isEmpty() && passed == 1525)
     }
 }
