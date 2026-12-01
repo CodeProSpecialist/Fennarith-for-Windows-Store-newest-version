@@ -22,10 +22,14 @@ object T2Equations {
         val roots = rootsOf(result)
         if (roots.isEmpty()) return false to "no roots parsed from “$result”"
         val sides = eq.split("=")
-        val diff = simplify(Node.Bin(BinOp.SUB, parse(sides[0]), parse(sides[1])))
+        val left = parse(sides[0])
+        val right = parse(sides[1])
         val bad = roots.filter { x ->
-            val y = try { evalNode(diff, mapOf("x" to x)) } catch (e: MathError) { Double.NaN }
-            !(y.isFinite() && abs(y) < 1e-6 * maxOf(1.0, abs(x)))
+            try {
+                val l = evalNode(left, mapOf("x" to x))
+                val r = evalNode(right, mapOf("x" to x))
+                !(l.isFinite() && r.isFinite() && abs(l - r) < 1e-6 * maxOf(1.0, abs(l), abs(r)))
+            } catch (e: MathError) { true }
         }
         return if (bad.isEmpty()) true to "roots ${roots.joinToString(", ") { prettyNum(it) }} all check out"
         else false to "these do not satisfy it: ${bad.joinToString(", ") { prettyNum(it) }} (from “$result”)"
