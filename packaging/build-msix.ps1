@@ -101,6 +101,9 @@ try {
     if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
     Copy-Item -Recurse (Join-Path $image "Fennarith") $stage
     Copy-Item -Recurse (Join-Path $msix "Assets") (Join-Path $stage "Assets")
+    # GPL-3.0: ship the license text and third-party notices with the app.
+    Copy-Item (Join-Path $root "LICENSE") $stage
+    Copy-Item (Join-Path $root "THIRD_PARTY_NOTICES.md") $stage
     (Get-Content (Join-Path $msix "AppxManifest.xml") -Raw).
         Replace("__IDENTITY_NAME__", $identity.Name).
         Replace("__PUBLISHER__", $identity.Publisher).
