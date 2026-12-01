@@ -844,12 +844,50 @@ private class Desktop(private val store: StoreAccess) {
     }
 
     private fun plotAnswer(input: String?, work: Work) {
-        val exprs = answerGraph(input, work)
-        if (exprs == null) {
-            JOptionPane.showMessageDialog(frame, "This calculated answer cannot be represented as a function y = f(x). The original problem will not be plotted instead.", "Plot the Graph of this Answer", JOptionPane.INFORMATION_MESSAGE)
-            return
+        val answer = answerGraph(input, work)
+        val original = originalProblemGraph(input)
+        val dialog = JDialog(frame, "Choose what to graph", true)
+        val content = JPanel().apply {
+            layout = BoxLayout(this, BoxLayout.Y_AXIS)
+            border = BorderFactory.createEmptyBorder(16, 18, 16, 18)
+            add(JLabel("Choose a graphing option").apply {
+                font = font.deriveFont(Font.BOLD, 18f)
+                alignmentX = 0f
+            })
+            add(Box.createVerticalStrut(12))
+            fun option(title: String, detail: String, expressions: List<String>?) {
+                val button = PillButton(title, primary = title == "Plot the Graph of this Answer") {
+                    if (expressions != null) {
+                        dialog.dispose()
+                        showGraph(expressions)
+                    }
+                }.apply {
+                    isEnabled = expressions != null
+                    toolTipText = if (expressions == null) "Not supported by the current function graphing engine for this result." else detail
+                    alignmentX = 0f
+                    maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+                }
+                add(button)
+                add(JLabel(if (expressions == null) "$detail (Unavailable for this problem)" else detail).apply {
+                    foreground = Ink.Muted
+                    font = font.deriveFont(12f)
+                    alignmentX = 0f
+                })
+                add(Box.createVerticalStrut(12))
+            }
+            option("Plot the Graph of this Answer", "Graph only the calculated solution.", answer)
+            option("Plot Original Problem", "Graph the original mathematical expression.", original)
+            val comparison = if (original != null && answer != null && original.size + answer.size <= 4)
+                original + answer else null
+            option("Compare Problem and Answer", "Display both functions in different colors.", comparison)
+            add(PillButton("Cancel", small = true) { dialog.dispose() }.apply { alignmentX = 0f })
         }
-        showGraph(exprs)
+        dialog.contentPane.add(content)
+        dialog.rootPane.registerKeyboardAction({ dialog.dispose() }, KeyStroke.getKeyStroke(KeyEvent.VK_ESCAPE, 0), JComponent.WHEN_IN_FOCUSED_WINDOW)
+        dialog.defaultCloseOperation = JDialog.DISPOSE_ON_CLOSE
+        dialog.pack()
+        dialog.setLocationRelativeTo(frame)
+        dialog.isVisible = true
     }
 
     private fun showGraph(expressions: List<String>, variable: String = "x") {
@@ -864,8 +902,11 @@ private class Desktop(private val store: StoreAccess) {
     private fun drawGraph(expressions: List<String>, mode: Angle) {
         graphEntries = expressions.map(String::trim).filter(String::isNotEmpty).take(4)
         plottedAngle = mode
-        val window = graphEntries.firstOrNull()?.let { autoWindow(it, angle = mode) }
-        fittedWindow = window?.takeIf { it.hasUsableBounds() } ?: Window.STANDARD
+        val windows = graphEntries.map { autoWindow(it, angle = mode) }.filter { it.hasUsableBounds() }
+        fittedWindow = if (windows.isEmpty()) Window.STANDARD else Window(
+            windows.minOf { it.xMin }, windows.maxOf { it.xMax },
+            windows.minOf { it.yMin }, windows.maxOf { it.yMax }
+        )
         renderGraph(fittedWindow)
     }
 
@@ -1992,6 +2033,36 @@ internal fun installTextMenus() {
         }.show(box, e.x, e.y)
         e.consume()
     }, java.awt.AWTEvent.MOUSE_EVENT_MASK)
+}
+
+/** Convert only explicitly supplied original math into function-plot expressions.
+ * An equation is graphed as lhs-rhs, so its zeros are the solutions.
+ * Do not guess an expression from prose or from answer metadata.
+ */
+internal fun originalProblemGraph(input: String?): List<String>? {
+    val text = input?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+    val parts = text.replace("·", "*").replace("−", "-").split(';')
+    if (parts.size > 4) return null
+    return parts.map { part ->
+        val sides = part.trim().split('=')
+        val expr = when (sides.size) {
+            1 -> sides[0].trim()
+            2 -> {
+                val lhs = sides[0].trim()
+                val rhs = sides[1].trim()
+                if (lhs == "y" || lhs == "f(x)") rhs
+                else if (rhs == "0") lhs
+                else "($lhs)-($rhs)"
+            }
+            else -> return null
+        }
+        if (expr.isBlank() || expr.any { it in "<>≤≥" }) return null
+        val parsed = runCatching { parse(expr) }.getOrNull() ?: return null
+        val vars = varsOf(parsed)
+        if (vars.any { it != "x" }) return null
+        if (vars.isEmpty() && !runCatching { evaluate(expr).isFinite() }.getOrDefault(false)) return null
+        expr
+    }
 }
 
 /** Only the calculated result may be plotted; never use the question or its plot metadata. */
