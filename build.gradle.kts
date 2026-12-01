@@ -15,3 +15,12 @@ dependencies {
 }
 
 application { mainClass.set("com.fennarith.desktop.MainKt") }
+
+// Expose individual mathematical failures in CI instead of just the test class name.
+tasks.test {
+    testLogging {
+        events("failed", "standardOut", "standardError")
+        exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+        showStandardStreams = true
+    }
+}
