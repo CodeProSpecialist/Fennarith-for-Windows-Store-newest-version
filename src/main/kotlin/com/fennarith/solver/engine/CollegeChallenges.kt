@@ -177,7 +177,7 @@ val COLLEGE_COURSES: List<CollegeCourse> = listOf(
     course("Fourier Analysis", "Fourier coefficients of convolved signals") { a, b ->
         task("Let f(x)=$a cos(2x)+$b sin(3x) and g(x)=$b cos(2x)+$a cos(3x). Find the 2π-periodic convolution normalized by 1/(2π).",
             "Each Fourier mode is orthogonal to the others. Matching cosine modes produce cosines and sine–cosine pairs produce sines.") {
-            "${exactFraction(a * b / 2.0)} cos(2x) + ${exactFraction(a * a / 2.0)} sin(3x)"
+            "${exactFraction(a * b / 2.0)} cos(2x) + ${exactFraction(a * b / 2.0)} sin(3x)"
         }
     },
     course("Measure Theory", "Measures of overlapping intervals") { a, b ->
