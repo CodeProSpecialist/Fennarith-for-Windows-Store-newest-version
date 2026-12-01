@@ -44,7 +44,7 @@ internal val KINDS_D: Map<String, List<Kind>> = mapOf(
             q("Find the fixed point of g(x) = x/$m + $a.", fr(a * m, m - 1), "x − x/$m = $a.", "x = ${a * m}/${m - 1}.")
         },
         k("Taylor remainder", "|R_n| ≤ M|x|ⁿ⁺¹/(n + 1)!") {
-            q("Bound the error of the degree-$a Maclaurin polynomial of eˣ at x = 1/$m (use M = 3).", "3/" + (m.toBigInteger().pow(a + 1) * fact(a + 1)).toString(), "|R| ≤ 3·(1/$m)^${a + 1}/(${a + 1})!.")
+            q("Bound the error of the degree-$a Maclaurin polynomial of eˣ at x = 1/$m (use M = 3).", fr(3L, (m.toBigInteger().pow(a + 1) * fact(a + 1)).toLong()), "|R| ≤ 3·(1/$m)^${a + 1}/(${a + 1})!.")
         },
         k("Lim sup", "lim sup of (−1)ⁿ(1 + 1/n) is 1") {
             q("Find lim sup of $m·(−1)ⁿ(1 + 1/n).", "$m", "Even terms decrease to $m.")

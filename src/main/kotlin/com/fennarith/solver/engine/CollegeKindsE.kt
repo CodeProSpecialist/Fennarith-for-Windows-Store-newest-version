@@ -237,7 +237,7 @@ internal val KINDS_E: Map<String, List<Kind>> = mapOf(
             q("Put ∀x(x > $m) ∧ ∃y(y < $a) in prenex form.", "∀x∃y(x > $m ∧ y < $a)", "The variables are distinct, so pull both out.")
         },
         k("Truth table of a biconditional", "P ↔ Q is true on 2 of 4 rows") {
-            q("How many rows make p ↔ q true among ${4 * m} copies of the 4-row table?", "${2 * m}", "2 per table.")
+            q("How many rows make p ↔ q true among ${m} copies of the 4-row table?", "${2 * m}", "2 per table.")
         },
         k("Majority function", "True when more than half are true") {
             val n = 2 * (r % 4) + 3

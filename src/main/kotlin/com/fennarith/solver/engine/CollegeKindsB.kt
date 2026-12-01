@@ -111,7 +111,7 @@ internal val KINDS_B: Map<String, List<Kind>> = mapOf(
             q("Find the radius and center of r = ${2 * m} cos θ.", "radius $m, center ($m, 0)", "r² = ${2 * m}r cos θ gives x² + y² = ${2 * m}x.")
         },
         k("Parametric line", "x = x₀ + at, y = y₀ + bt") {
-            q("Eliminate t: x = $m + ${a}t, y = ${b}t.", "y = ${fr(b, a)}(x − $m)", "t = (x − $m)/$a.", "Substitute into y.")
+            q("Eliminate t: x = $m + ${a}t, y = ${b}t.", if (b == a) "y = x − $m" else "y = ${fr(b, a)}(x − $m)", "t = (x − $m)/$a.", "Substitute into y.")
         },
         k("Collinearity", "Three points are collinear when the area is 0") {
             q("Find k so (0, 0), (1, $m), (${a}, k) are collinear.", "${a * m}", "Slope from the first two is $m.", "k = $m·$a.")

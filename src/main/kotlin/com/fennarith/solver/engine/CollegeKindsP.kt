@@ -27,7 +27,7 @@ internal val KINDS_P: Map<String, List<Kind>> = mapOf(
             q("How many lines does an affine plane of order $n have (case $m)?", "${n * n + n}", "$n² + $n.")
         },
         k("Latin squares", "Cyclic square L(i, j) = i + j mod n") {
-            q("In the cyclic Latin square of order ${m + 2}, find the entry in row $a, column ${a + 1}.", "${(2 * a + 1) % (m + 2)}", "($a + ${a + 1}) mod ${m + 2}.")
+            q("In the cyclic Latin square of order ${m + 2}, with entries L(i, j) = (i + j) mod ${m + 2}, find the entry in row $a, column ${a + 1}.", "${(2 * a + 1) % (m + 2)}", "($a + ${a + 1}) mod ${m + 2}.")
         },
         k("Orthogonal Latin squares", "At most n − 1 MOLS of order n") {
             q("What is the maximum number of mutually orthogonal Latin squares of order ${m + 2}?", "at most ${m + 1}", "n − 1.")

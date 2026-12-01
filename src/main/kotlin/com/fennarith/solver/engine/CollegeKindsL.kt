@@ -105,7 +105,7 @@ internal val KINDS_L: Map<String, List<Kind>> = mapOf(
             q("χ = ${m}χ₁ + χ₂. Find the multiplicity of χ₁.", "$m", "Read off the coefficient.")
         },
         k("Characters of ℤₙ", "χₖ(j) = e^(2πijk/n)") {
-            q("Find χ₁(1) for ℤ₍$m₎.", "e^(2πi/$m)", "A primitive ${m}th root of unity.")
+            q("Find χ₁(1) for ℤ₍$m₎.", when (m) { 1 -> "1"; 2 -> "−1"; 4 -> "i"; else -> "e^(2πi/$m)" }, "A primitive ${m}th root of unity.")
         },
         k("Degree divides order", "dᵢ | |G|") {
             q("Can an irreducible rep of a group of order ${m * 3} have dimension 3?", "possibly (3 divides ${m * 3})", "Degrees divide |G|.")

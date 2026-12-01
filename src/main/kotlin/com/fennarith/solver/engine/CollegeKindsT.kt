@@ -5,7 +5,7 @@ import kotlin.math.*
 internal val KINDS_T: Map<String, List<Kind>> = mapOf(
     "Numerical Analysis" to listOf(
         k("Bisection steps", "n ≥ log₂((b − a)/ε)") {
-            q("How many bisection steps shrink [0, 1] below 2^(−$m)?", "$m", "Each step halves the interval.")
+            q("How many bisection steps shrink [0, 1] to length 2^(−$m)?", "$m", "Each step halves the interval.")
         },
         k("Newton's method step", "xₙ₊₁ = xₙ − f(xₙ)/f′(xₙ)") {
             q("One Newton step for x² − ${m * m} from x₀ = ${m + 1}.", fr((m + 1) * (m + 1) + m * m, 2 * (m + 1)), "x₁ = ${m + 1} − (${(m + 1) * (m + 1) - m * m})/(${2 * (m + 1)}).")
