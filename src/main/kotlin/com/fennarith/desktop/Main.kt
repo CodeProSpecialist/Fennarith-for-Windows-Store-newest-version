@@ -1784,7 +1784,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         val groups = JPanel(java.awt.GridLayout(0, 3, 8, 8)).apply {
             background = canvas
             add(panel("Algebra", purple, TOOLS.filter { it.label in listOf("Solve", "Simplify", "Expand", "Factor") } + ALGEBRA + catalog("Algebra"), 3))
-            add(panel("Calculus", blue, TOOLS.filter { it.label !in listOf("Solve", "Simplify", "Expand", "Factor", "= Value") } + CALCULUS, 3))
+            add(panel("Calculus", blue, TOOLS.filter { it.label !in listOf("Solve", "Simplify", "Expand", "Factor", "= Value") } + CALCULUS + catalog("Calculus"), 3))
             add(panel("Trigonometry", green, TRIG + FUNCTIONS.take(8), 3))
             add(panel("Linear algebra", gold, catalog("Linear algebra"), 2))
             add(panel("Statistics & probability", rose, catalog("Data") + catalog("Discrete mathematics") + FUNCTIONS.filter { it.label in listOf("nCr", "nPr", "n!") }, 2))
