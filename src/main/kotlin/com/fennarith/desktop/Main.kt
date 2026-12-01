@@ -532,7 +532,9 @@ private class Desktop(private val store: StoreAccess) {
                     FeedEntry(src, a, null, "The calculation was interrupted.", number)
                 }
                 entry.work?.let { w ->
-                    KeypadHub.answer = w.result.substringAfterLast("=").substringAfterLast("≈").trim()
+                    if (a == Action.EVALUATE) {
+                        (tryEval(src, angle = mode) as? EvalResult.Ok)?.let { KeypadHub.answer = it.value.toString() }
+                    }
                     AppState.setResult(w.result)
                 }
                 feed.entries += entry
@@ -764,11 +766,12 @@ private class Desktop(private val store: StoreAccess) {
         }
         selection.addActionListener { update() }
         toolsRun = run
-        KeypadHub.openTool = { id ->
+        KeypadHub.openTool = { id, choice ->
             val index = TOOLS.indexOfFirst { it.id == id }
             if (index >= 0) {
                 val typed = activeMathInput()?.text?.trim().orEmpty()
                 selection.selectedIndex = index
+                if (choice != null && choice in TOOLS[index].choices) choices.selectedItem = choice
                 // Only expression-based tools accept an arbitrary expression from another page.
                 if (typed.isNotEmpty() && id in setOf("explog", "inequality", "deriv2", "integral", "improper", "limit", "series", "radius", "taylor", "calc2app", "dec2frac", "frac2dec", "primes") && fields.isNotEmpty()) fields[0].text = typed
                 tabs.selectedIndex = 1
@@ -1371,7 +1374,7 @@ internal object KeypadHub {
     var activeInput: () -> javax.swing.text.JTextComponent? = { LastInput.target }
     var calculate: () -> Unit = {}
     var setAction: (Action) -> Unit = {}
-    var openTool: (String) -> Unit = {}
+    var openTool: (String, String?) -> Unit = { _, _ -> }
     var answer: String? = null
     val docked = mutableListOf<Keypad>()
     var floating: JDialog? = null
@@ -1513,7 +1516,8 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     private fun fractionText(): String? {
         val n = numerator.text.trim(); val d = denominator.text.trim()
         if (n.isEmpty() || d.isEmpty()) return null
-        return "($n)/($d)"
+        fun wrap(s: String) = if (s.matches(Regex("[0-9]+(?:\\.[0-9]+)?"))) s else "($s)"
+        return "${wrap(n)}/${wrap(d)}"
     }
 
     private enum class Tone { DIGIT, BUILD, OP, ACCENT }
@@ -1528,7 +1532,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         val O = Tone.OP
         fun c(label: String, value: String, tip: String) = Ins(label, "($value)", tip = tip)
         fun u(label: String, factor: String, tip: String) = Ins(label, "*$factor", tone = O, tip = tip)
-        fun tool(label: String, id: String, tip: String) = Do(label, tip) { KeypadHub.openTool(id) }
+        fun tool(label: String, id: String, tip: String, choice: String? = null) = Do(label, tip) { KeypadHub.openTool(id, choice) }
         fun act(label: String, a: Action, tip: String) = Do(label, tip, Tone.ACCENT) { KeypadHub.setAction(a) }
 
         // ---- Android pads, unchanged ------------------------------------------------
@@ -1570,7 +1574,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             Ins("sinh⁻¹", "asinh()", 1), Ins("cosh⁻¹", "acosh()", 1), Ins("tanh⁻¹", "atanh()", 1), Ins("logₐ", "log(, )", 3, tip = "log(x, base)"), Ins("ʸ√x", "root(, )", 3, tip = "root(x, n)"),
             Ins("nCr", "ncr(, )", 3, B, "combinations ncr(n, r)"), Ins("nPr", "npr(, )", 3, B, "permutations npr(n, r)"), Ins("mod", "mod(, )", 3, B, "remainder mod(a, m)"), Ins("n!", "!", tone = B), Ins("x⁻¹", "^(-1)", tone = O),
             Ins("round", "round()", 1), Ins("sign", "sign()", 1), Ins("rad→°", "*180/pi", tone = O), Ins("°→rad", "*pi/180", tone = O),
-            Do("Ans", "insert the last answer", Tone.OP) { k -> KeypadHub.answer?.let { k.insert(it, 0) } },
+            Do("Ans", "insert the last answer", Tone.OP) { k -> KeypadHub.answer?.let { k.insert("($it)", 0) } },
         )
         val TOOLS = listOf(
             act("d/dx", Action.DIFFERENTIATE, "differentiate the problem"), act("∫ dx", Action.INTEGRATE, "antiderivative"),
@@ -1766,7 +1770,11 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             }
         }
         fun catalog(group: String): List<K> = com.fennarith.solver.engine.TOOLS
-            .filter { it.group == group }.map { tool(it.name, it.id, it.blurb) }
+            .filter { it.group == group }.flatMap { t ->
+                listOf(tool(t.name, t.id, t.blurb)) + t.choices.map { c ->
+                    tool(c, t.id, "${t.name}: $c", c)
+                }
+            }
         val purple = Color(187, 155, 255)
         val blue = Color(111, 185, 255)
         val green = Color(113, 218, 158)
@@ -1792,7 +1800,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             Ins("0"), Ins("."), Ins("()", "()", 1), Ins("+"),
             Ins("x"), Ins("π", "pi"), Ins("=", "="),
             Do("Compute", "Calculate in the active Fennarith page") { KeypadHub.calculate() },
-            Do("Ans", "Insert last answer") { k -> KeypadHub.answer?.let { k.insert(it, 0) } },
+            Do("Ans", "Insert last answer") { k -> KeypadHub.answer?.let { k.insert("($it)", 0) } },
             Do("±", "Change sign") { it.negate() },
             Do("⌫", "Delete before cursor") { it.backspace() },
             Do("Clear", "Clear active input") { it.clearBox() }
