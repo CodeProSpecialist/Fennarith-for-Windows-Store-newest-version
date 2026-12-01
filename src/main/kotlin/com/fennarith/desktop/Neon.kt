@@ -154,12 +154,13 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
         put(ins("−", "-", Neon.Purple, "subtract"), 4, 1)
         put(ins(".", ".", Neon.Purple, "decimal point"), 1, 3)
         put(ins("0", "0", Neon.Purple, "0"), 2, 3)
-        put(ins("x", "x", Neon.Cyan, "the variable x"), 3, 3)
+        put(ins("×", "*", Neon.Purple, "multiply"), 3, 3)
+        put(ins("÷", "/", Neon.Purple, "divide"), 4, 2)
         put(go("◀", Neon.Purple, "move the cursor left") { helper.move(-1) }, 0, 4)
         put(go("▶", Neon.Purple, "move the cursor right") { helper.move(1) }, 1, 4)
         put(go("CLEAR", Neon.Purple, "empty the box") { helper.clearBox() }, 2, 4)
         put(go("⌫", Neon.Cyan, "delete before the cursor") { helper.backspace() }, 3, 4)
-        put(go("Enter", Neon.Green, "work it out (Enter)") { KeypadHub.calculate() }, 4, 2, 3)
+        put(go("Enter", Neon.Green, "work it out (Enter)") { KeypadHub.calculate() }, 4, 3, 2)
 
         val more = JPanel(BorderLayout()).apply { isOpaque = false; add(fullKeyboard, BorderLayout.CENTER); isVisible = false }
         val moreButton = object : JButton("More keys ▾") {
@@ -179,6 +180,7 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
             addActionListener {
                 userChose = true
                 more.isVisible = !more.isVisible
+                if (more.isVisible) (fullKeyboard as? Keypad)?.showAlgebraKeys()
                 text = if (more.isVisible) "Fewer keys ▴" else "More keys ▾"
                 this@NeonKeypad.revalidate()
             }
