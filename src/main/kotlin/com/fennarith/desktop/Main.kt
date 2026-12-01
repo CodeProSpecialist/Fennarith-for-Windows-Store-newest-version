@@ -61,6 +61,8 @@ private class Desktop(private val store: StoreAccess) {
     private val graph = PlotPanel()
     private val graphStatus = JLabel(" ")
     private var graphEntries = emptyList<String>()
+    private var graphAnswer: Pair<String, Work>? = null
+    private var graphAnswerBar: AnswerButtons? = null
     private var plottedAngle = Angle.RAD
     private var fittedWindow = Window.STANDARD
     private val deskOutput = outputArea()
@@ -295,7 +297,8 @@ private class Desktop(private val store: StoreAccess) {
         val solve = primaryButton("Show solution")
         collegeRun = solve
         var collegeWork: Work? = null
-        val answerBar = answerButtons({ frame }) { collegeWork?.let { selected().prompt to it } }
+        var collegeInput = ""
+        val answerBar = answerButtons({ frame }) { collegeWork?.let { collegeInput to it } }
         val plot = JButton("📈 Plot the Graph of this Answer").apply { isEnabled = false }
         (number.editor as? JSpinner.DefaultEditor)?.textField?.columns = 4
         fun selected() = COLLEGE_COURSES[courses.selectedIndex].problem(number.value as Int)
@@ -314,6 +317,7 @@ private class Desktop(private val store: StoreAccess) {
         number.addChangeListener { refresh() }
         solve.addActionListener {
             val problem = selected()
+            collegeInput = problem.prompt
             courses.isEnabled = false
             number.isEnabled = false
             collegeWork = null; answerBar.refresh()
@@ -800,6 +804,8 @@ private class Desktop(private val store: StoreAccess) {
     private fun graphTab(): JPanel {
         val plot = primaryButton("Plot")
         graphPlot = plot
+        val answerBar = answerButtons({ frame }) { graphAnswer }
+        graphAnswerBar = answerBar
         val draw = {
             val mode = if (graphAngle.selectedIndex == 1) Angle.DEG else Angle.RAD
             drawGraph(graphInput.text.split(';'), mode)
@@ -830,7 +836,7 @@ private class Desktop(private val store: StoreAccess) {
                     toolTipText = "Open the math keyboard in its own window"
                 }), BorderLayout.SOUTH)
             },
-            graph, graphStatus,
+            graph, JPanel(BorderLayout()).apply { add(graphStatus, BorderLayout.NORTH); add(answerBar, BorderLayout.SOUTH) },
         )
     }
 
@@ -887,6 +893,11 @@ private class Desktop(private val store: StoreAccess) {
         graph.window = window
         graph.curves = curves
         graph.repaint()
+        graphAnswer = graphEntries.takeIf { it.isNotEmpty() && curves.all { c -> c.error == null } }?.let { entries ->
+            val input = entries.joinToString("; ")
+            input to Work("Graph", listOf("Plot the entered functions of x using the selected angle mode."), input, Plots(entries, "x", "y", Plots.Frame.CURVES))
+        }
+        graphAnswerBar?.refresh()
         graphStatus.text = curves.mapNotNull { it.error }.firstOrNull()
             ?: "x from ${prettyNum(window.xMin)} to ${prettyNum(window.xMax)}   ·   y from ${prettyNum(window.yMin)} to ${prettyNum(window.yMax)}"
     }
@@ -2049,7 +2060,11 @@ internal class AnswerButtons(private val owner: () -> JFrame, private val answer
             isOpaque = false; buttons.forEach { add(it) }; alignmentX = 0f
         }
         add(line(key("✍ Copy to paper", true) { input, work -> showStepByStep(owner(), work.title, input, work) },
-            key("Use answer") { _, work -> AnswerActions.use(work.result) },
+            key("Use answer") { _, work ->
+                val result = work.result.trim()
+                val candidate = result.substringAfter("= ").trim()
+                AnswerActions.use(if (!candidate.contains(" or ") && runCatching { parse(candidate) }.isSuccess) candidate else result)
+            },
             key("📋 Copy Answer") { _, work -> copyAnswer(work) }))
         add(line(key("📈 Plot the Graph of this Answer") { input, work -> AnswerActions.plot(input, work) },
             key("📋 Copy All Steps") { input, work -> copySteps(input, work) }))
