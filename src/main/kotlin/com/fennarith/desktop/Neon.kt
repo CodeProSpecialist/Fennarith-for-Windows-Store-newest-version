@@ -122,15 +122,15 @@ internal class NeonKeypad(compact: Boolean, fullKeyboard: JComponent) : JPanel()
         fun row(vararg keys: JComponent) = JPanel(GridLayout(1, 0, 6, 0)).apply { isOpaque = false; keys.forEach { add(it) } }
 
         val matrices = row(
-            go("[ ]", Neon.Cyan, "2×2 matrix: multiply, inverse, determinant and more") { KeypadHub.openTool("matrix") },
-            go("det()", Neon.Cyan, "Exact determinant of any square integer matrix") { KeypadHub.openTool("exact-det") },
-            go("inv()", Neon.Purple, "Inverse of a 2×2 matrix") { KeypadHub.openTool("matrix") },
+            go("[ ]", Neon.Cyan, "2×2 matrix: multiply, inverse, determinant and more") { KeypadHub.openTool("matrix", null) },
+            go("det()", Neon.Cyan, "Exact determinant of any square integer matrix") { KeypadHub.openTool("exact-det", null) },
+            go("inv()", Neon.Purple, "Inverse of a 2×2 matrix") { KeypadHub.openTool("matrix", "Inverse") },
         )
         val calculus = row(
             go("∫", Neon.Cyan, "Antiderivative of the problem") { KeypadHub.setAction(Action.INTEGRATE) },
             go("∂/dx", Neon.Cyan, "Derivative of the problem") { KeypadHub.setAction(Action.DIFFERENTIATE) },
-            go("lim", Neon.Cyan, "Limit tool") { KeypadHub.openTool("limit") },
-            go("Σ", Neon.Purple, "Infinite series tool") { KeypadHub.openTool("series") },
+            go("lim", Neon.Cyan, "Limit tool") { KeypadHub.openTool("limit", null) },
+            go("Σ", Neon.Purple, "Infinite series tool") { KeypadHub.openTool("series", null) },
         )
         val greek = row(
             ins("α", "α", Neon.Cyan, "alpha"), ins("β", "β", Neon.Cyan, "beta"), ins("θ", "theta", Neon.Cyan, "theta"),
