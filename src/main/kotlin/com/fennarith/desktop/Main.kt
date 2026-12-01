@@ -69,6 +69,19 @@ private class Desktop(private val store: StoreAccess) {
     private var deskCalculate: () -> Unit = {}
     private var toolsRun: JButton? = null
     private var graphPlot: JButton? = null
+    private var collegeRun: JButton? = null
+
+    private fun activeMathInput(): javax.swing.text.JTextComponent? {
+        val page = tabs.selectedComponent ?: return null
+        val t = LastInput.target
+        if (t != null && t.isShowing && t.isEditable && t.getClientProperty("fraction") == null && SwingUtilities.isDescendingFrom(t, page) && t !== problemNo) return t
+        return when (tabs.selectedIndex) {
+            0 -> source
+            2 -> graphInput
+            6 -> dashboardRef?.keyboardInput()
+            else -> null
+        }
+    }
 
     fun show(): JFrame {
         javaClass.getResource("/fennarith.png")?.let { frame.iconImage = ImageIcon(it).image }
@@ -121,11 +134,16 @@ private class Desktop(private val store: StoreAccess) {
         tabs.selectedIndex = 6
         LastInput.target = source
         KeypadHub.owner = frame
+        KeypadHub.activeInput = { activeMathInput() }
         KeypadHub.calculate = {
             when (tabs.selectedIndex) {
                 0 -> deskCalculate()
                 1 -> toolsRun?.doClick()
                 2 -> graphPlot?.doClick()
+                3 -> tutorScreenRef?.solve()
+                4 -> collegeRun?.doClick()
+                6 -> dashboardRef?.keyboardCompute()
+                else -> java.awt.Toolkit.getDefaultToolkit().beep()
             }
         }
         frame.isVisible = true
@@ -273,6 +291,7 @@ private class Desktop(private val store: StoreAccess) {
         val prompt = outputArea()
         val solution = outputArea()
         val solve = primaryButton("Show solution")
+        collegeRun = solve
         var collegeWork: Work? = null
         val plot = JButton("📈 Plot the Graph of this Answer").apply { isEnabled = false }
         (number.editor as? JSpinner.DefaultEditor)?.textField?.columns = 4
@@ -373,7 +392,13 @@ private class Desktop(private val store: StoreAccess) {
             override fun actionPerformed(event: ActionEvent) = deskCalculate()
         })
         deskCalculate = { runEntry(actionsFor(source.text).first()) }
-        KeypadHub.setAction = { a -> tabs.selectedIndex = 0; runEntry(a) }
+        KeypadHub.setAction = action@{ a ->
+            val input = activeMathInput()?.text?.trim().orEmpty()
+            if (input.isEmpty()) { java.awt.Toolkit.getDefaultToolkit().beep(); return@action }
+            tabs.selectedIndex = 0
+            source.text = input
+            runEntry(a)
+        }
 
         val angleToggle = SegmentToggle(listOf("RAD", "DEG")) { i -> angle.selectedIndex = i; typed() }
         val clearAll = LinkButton("Clear history") {
@@ -742,12 +767,12 @@ private class Desktop(private val store: StoreAccess) {
         KeypadHub.openTool = { id ->
             val index = TOOLS.indexOfFirst { it.id == id }
             if (index >= 0) {
-                val typed = source.text.trim()
+                val typed = activeMathInput()?.text?.trim().orEmpty()
                 selection.selectedIndex = index
-                // Carry the expression from the Solve tab into the tool's first box.
-                if (typed.isNotEmpty() && !typed.contains("=") && fields.isNotEmpty()) fields[0].text = typed
+                // Only expression-based tools accept an arbitrary expression from another page.
+                if (typed.isNotEmpty() && id in setOf("explog", "inequality", "deriv2", "integral", "improper", "limit", "series", "radius", "taylor", "calc2app", "dec2frac", "frac2dec", "primes") && fields.isNotEmpty()) fields[0].text = typed
                 tabs.selectedIndex = 1
-                fields.firstOrNull()?.requestFocusInWindow()
+                fields.firstOrNull()?.let { LastInput.target = it; it.requestFocusInWindow() }
             }
         }
         run.addActionListener {
@@ -1343,6 +1368,7 @@ internal class PhysicalKey(label: String, private val face: Color, private val e
 /** Hooks the keypad uses to reach the rest of the window. */
 internal object KeypadHub {
     var owner: JFrame? = null
+    var activeInput: () -> javax.swing.text.JTextComponent? = { LastInput.target }
     var calculate: () -> Unit = {}
     var setAction: (Action) -> Unit = {}
     var openTool: (String) -> Unit = {}
@@ -1354,12 +1380,12 @@ internal object KeypadHub {
     var mainTarget: javax.swing.text.JTextComponent? = null
 
     fun rememberTarget() {
-        LastInput.target?.takeIf { it.getClientProperty("fraction") == null && it.isShowing }?.let { mainTarget = it }
+        mainTarget = activeInput()?.takeIf { it.getClientProperty("fraction") == null && it.isShowing && it.isEditable }
     }
 
     /** Puts text into the problem at its cursor, replacing any selection. */
     fun insertMain(text: String) {
-        val t = mainTarget?.takeIf { it.isShowing && it.isEditable } ?: LastInput.target?.takeIf { it.isShowing && it.isEditable } ?: return
+        val t = mainTarget?.takeIf { it.isShowing && it.isEditable } ?: activeInput()?.takeIf { it.isShowing && it.isEditable } ?: return
         t.replaceSelection(text)
         t.requestFocusInWindow()
     }
@@ -1382,7 +1408,8 @@ internal object KeypadHub {
         val w = try { if (toDecimal) fractionToDecimal(src) else decimalToFraction(src) } catch (e: Exception) {
             JOptionPane.showMessageDialog(owner, e.message ?: "That can't be converted.", title, JOptionPane.INFORMATION_MESSAGE); return
         }
-        val value = w.result.substringAfterLast("=").substringBefore("(").trim().ifEmpty { w.result }
+        // Repeating decimals retain their repeating block; do not silently truncate it.
+        val value = w.result.trim()
         if (picked != null) t.replaceSelection(value) else t.text = value
         t.requestFocusInWindow()
         owner?.let { showStepByStep(it, title, src, w) }
@@ -1486,8 +1513,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     private fun fractionText(): String? {
         val n = numerator.text.trim(); val d = denominator.text.trim()
         if (n.isEmpty() || d.isEmpty()) return null
-        fun wrap(s: String) = if (s.all { it.isLetterOrDigit() || it == '.' }) s else "($s)"
-        return "${wrap(n)}/${wrap(d)}"
+        return "($n)/($d)"
     }
 
     private enum class Tone { DIGIT, BUILD, OP, ACCENT }
@@ -1667,7 +1693,12 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 add(PillButton("Insert", primary = true, small = true) { fractionText()?.let { KeypadHub.insertMain(it) } })
                 add(PillButton("📋 Copy", small = true) { fractionText()?.let { copyText(it) } })
                 add(PillButton("📥 Paste", small = true) { lastFraction.requestFocusInWindow(); lastFraction.paste() })
-                add(PillButton("Close", small = true) { fraction.isVisible = false; this@Keypad.revalidate() })
+                add(PillButton("Close", small = true) {
+                    fraction.isVisible = false
+                    (SwingUtilities.getWindowAncestor(this@Keypad) as? JDialog)?.focusableWindowState = false
+                    KeypadHub.activeInput()?.requestFocusInWindow()
+                    this@Keypad.revalidate()
+                })
             }, gbc(0, 4, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
         }
         val extras = JPanel(java.awt.GridLayout(2, 2, 4, 3)).apply {
@@ -1805,7 +1836,9 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         }
     }
 
-    private fun target(): javax.swing.text.JTextComponent? = LastInput.target?.takeIf { it.isShowing && it.isEditable }
+    private fun target(): javax.swing.text.JTextComponent? =
+        LastInput.target?.takeIf { floating && fraction.isVisible && it.getClientProperty("fraction") == true && it.isShowing && it.isEditable }
+            ?: KeypadHub.activeInput()?.takeIf { it.isShowing && it.isEditable }
 
     fun insert(text: String, back: Int) {
         val t = target() ?: return
