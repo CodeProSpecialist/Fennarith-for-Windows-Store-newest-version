@@ -217,11 +217,11 @@ internal class TutorScreen(
         }
         val card = DashCard(null, "SOLVE YOUR PROBLEM STEP-BY-STEP", null, navy, "✏")
         card.add(JLabel("Enter your problem:"))
-        card.add(JScrollPane(problem).apply {
+        card.add(withMathClipboard(problem, JScrollPane(problem).apply {
             verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
             horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height + 6)
-        })
+        }))
         card.add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
             isOpaque = false; add(go); add(multiple)
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
