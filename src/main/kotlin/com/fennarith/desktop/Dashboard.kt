@@ -189,19 +189,24 @@ internal class Dashboard(
         var solverAnswer: Pair<String, Work>? = null
         val solverActions = answerButtons(owner) { solverAnswer }
         val solve = PillButton("Solve", primary = true) {}
-        val clear = PillButton("Clear") { input.text = ""; out.text = " "; input.requestFocusInWindow() }
-        val steps = LinkButton("See the steps ▸") { openSteps(input.text) }
+        var request = 0L
+        val clear = PillButton("Clear") { request++; input.text = ""; out.text = " "; solverAnswer = null; solverActions.refresh(); input.requestFocusInWindow() }
+        val steps = LinkButton("See the steps ▸") { solverAnswer?.let { (src, w) -> showStepByStep(owner(), w.title, src, w) } }
+        steps.isEnabled = false
+        onChange(input) { request++; solverAnswer = null; solverActions.refresh(); steps.isEnabled = false; out.text = " " }
         val run = {
             val src = input.text.trim()
             if (src.isNotEmpty()) {
                 val action = actionsFor(src).first()
-                solverAnswer = null; solverActions.refresh()
+                val ticket = ++request
+                solverAnswer = null; solverActions.refresh(); steps.isEnabled = false
                 out.text = "Working…"
                 worker({ runAction(action, src, units()) }) { w, err ->
+                    if (ticket != request) return@worker
                     out.text = if (w != null) w.result.split(Regex("\\s+or\\s+")).let { parts ->
                         if (parts.size > 1) parts.mapIndexed { i, p -> p.replaceFirst("x =", "x${"₁₂₃₄₅₆₇₈₉".getOrElse(i) { ' ' }} =") }.joinToString("\n") else w.result
                     } else err
-                    solverAnswer = w?.let { src to it }; solverActions.refresh()
+                    solverAnswer = w?.let { src to it }; solverActions.refresh(); steps.isEnabled = w != null
                     if (w != null) AppState.setResult(w.result)
                 }
             }
@@ -351,8 +356,19 @@ internal class Dashboard(
                 add(op("Factor", "⌗", Accent.Purple, Accent.SoftPurple, "Write it as a product") { act(Action.FACTOR) })
                 add(op("Expand", "⇆", Accent.Blue, Accent.SoftBlue, "Multiply it out") { act(Action.EXPAND) })
                 add(op("Find LCD", "▤", Accent.Orange, Accent.SoftOrange, "Least common denominator of the fractions") {
-                    val dens = Regex("/\\s*\\(?\\s*(\\d+)").findAll(expr.text).map { it.groupValues[1].toLong() }.toList()
-                    show(if (dens.isEmpty()) "Type fractions like 1/6 + 3/8 first" else "LCD = " + dens.reduce { a, b -> a / gcd(a, b) * b })
+                    val src = expr.text.trim()
+                    try {
+                        val terms = src.split(Regex("""\s*[+-]\s*""")).filter { it.isNotBlank() }
+                        val dens = terms.map { term ->
+                            val match = Regex("""\s*\(?\s*\d+\s*\)?\s*/\s*\(?\s*(\d+)\s*\)?\s*""").matchEntire(term)
+                                ?: throw IllegalArgumentException("Enter a sum or difference of integer fractions, such as 1/6 + 3/8.")
+                            match.groupValues[1].toBigInteger().also { require(it.signum() > 0) { "Denominators must be positive." } }
+                        }
+                        require(dens.isNotEmpty()) { "Enter fractions first." }
+                        val lcd = dens.reduce { a, b -> a.divide(a.gcd(b)).multiply(b) }
+                        val result = lcd.toString()
+                        show(result, Work("Least common denominator", listOf("Find the least common multiple of the denominators: " + dens.joinToString(", ")), result), src)
+                    } catch (e: IllegalArgumentException) { show(e.message ?: "Check the fractions.") }
                 })
                 add(op("Prime Factors", "▦", Accent.Green, Accent.Mint, "Prime factorization of a whole number") {
                     val src = expr.text.trim()
