@@ -134,6 +134,8 @@ private class Desktop(private val store: StoreAccess) {
         tabs.selectedIndex = 6
         LastInput.target = source
         KeypadHub.owner = frame
+        AnswerActions.use = { text -> selectPage("Solve"); source.text = text; source.requestFocusInWindow() }
+        AnswerActions.plot = { input, work -> plotAnswer(input, work) }
         KeypadHub.activeInput = { activeMathInput() }
         KeypadHub.calculate = {
             when (tabs.selectedIndex) {
@@ -293,6 +295,7 @@ private class Desktop(private val store: StoreAccess) {
         val solve = primaryButton("Show solution")
         collegeRun = solve
         var collegeWork: Work? = null
+        val answerBar = answerButtons({ frame }) { collegeWork?.let { selected().prompt to it } }
         val plot = JButton("📈 Plot the Graph of this Answer").apply { isEnabled = false }
         (number.editor as? JSpinner.DefaultEditor)?.textField?.columns = 4
         fun selected() = COLLEGE_COURSES[courses.selectedIndex].problem(number.value as Int)
@@ -303,6 +306,7 @@ private class Desktop(private val store: StoreAccess) {
             prompt.caretPosition = 0
             solution.text = ""
             collegeWork = null
+            answerBar.refresh()
             plot.isEnabled = false
         }
         plot.addActionListener { collegeWork?.let { plotAnswer(selected().prompt, it) } }
@@ -312,7 +316,8 @@ private class Desktop(private val store: StoreAccess) {
             val problem = selected()
             courses.isEnabled = false
             number.isEnabled = false
-            compute(solve, solution, problem.solve, onResult = { collegeWork = it; plot.isEnabled = true }, onDone = {
+            collegeWork = null; answerBar.refresh()
+            compute(solve, solution, problem.solve, onResult = { collegeWork = it; answerBar.refresh(); plot.isEnabled = true }, onDone = {
                 courses.isEnabled = true
                 number.isEnabled = true
             })
@@ -324,8 +329,7 @@ private class Desktop(private val store: StoreAccess) {
             add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 2)).apply {
                 isOpaque = false
                 if (what == "solution") {
-                    add(PillButton("📋 Copy Answer", small = true) { collegeWork?.let { copyAnswer(it) } }.apply { toolTipText = "Copy just the answer" })
-                    add(PillButton("📋 Copy All Steps", small = true) { collegeWork?.let { copySteps(selected().prompt, it) } ?: copyText(box) }.apply { toolTipText = "Copy the problem, every step and the answer" })
+                    add(answerBar)
                 } else add(PillButton("📋 Copy $what", small = true) { copyText(box) }.apply { toolTipText = "Copy the $what (or just the selected part)" })
                 add(PillButton("📥 Paste into Solve", small = true) {
                     val clip = runCatching {
@@ -632,30 +636,7 @@ private class Desktop(private val store: StoreAccess) {
             line(toggle)
             line(steps)
         }
-        line(JPanel(FlowLayout(FlowLayout.LEADING, 0, 6)).apply {
-            isOpaque = false
-            if (work != null) {
-                add(PillButton("✍ Copy to paper", primary = true, small = true) {
-                    showStepByStep(frame, e.number.ifEmpty { "Problem" }, e.input, work)
-                }.apply { toolTipText = "Show one step at a time in big text, to write down" })
-                add(Box.createHorizontalStrut(8))
-                add(PillButton("Use answer", small = true) {
-                    source.text = work.result.substringAfter("= ").takeIf { !it.contains(" or ") } ?: e.input
-                    source.requestFocusInWindow()
-                })
-                add(Box.createHorizontalStrut(8))
-                add(PillButton("📋 Copy Answer", small = true) { copyAnswer(work) }.apply { toolTipText = "Copy just the answer" })
-
-            }
-            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
-        })
-        if (work != null) line(JPanel(FlowLayout(FlowLayout.LEADING, 0, 2)).apply {
-            isOpaque = false
-            add(PillButton("📈 Plot the Graph of this Answer", small = true) { plotAnswer(e.input, work) })
-            add(Box.createHorizontalStrut(8))
-            add(PillButton("📋 Copy All Steps", small = true) { copySteps(e.input, work) }.apply { toolTipText = "Copy the problem, every step and the answer" })
-            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
-        })
+        if (work != null) line(answerButtons({ frame }) { e.input to work })
         if (work != null) {
             val mine = JTextField(e.myAnswer, 14).apply {
                 font = font.deriveFont(16f)
@@ -737,6 +718,8 @@ private class Desktop(private val store: StoreAccess) {
         choicesRef[0] = choices; pickRef[0] = selection
         val run = primaryButton("Calculate")
         val description = heading("")
+        var toolAnswer: Pair<String, Work>? = null
+        val answerBar = answerButtons({ frame }) { toolAnswer }
         val left = JPanel(BorderLayout()).apply {
             add(row(selection), BorderLayout.NORTH)
             add(JScrollPane(form), BorderLayout.CENTER)
@@ -768,6 +751,7 @@ private class Desktop(private val store: StoreAccess) {
             choices.model = DefaultComboBoxModel(tool.choices.toTypedArray())
             choices.isVisible = tool.choices.isNotEmpty()
             toolOutput.text = ""
+            toolAnswer = null; answerBar.refresh()
             form.revalidate()
             form.repaint()
         }
@@ -790,12 +774,16 @@ private class Desktop(private val store: StoreAccess) {
             val inputs = fields.map { it.text }
             val choice = choices.selectedItem as? String ?: ""
             selection.isEnabled = false
-            compute(run, toolOutput, { tool.compute(inputs, choice) }, onDone = { selection.isEnabled = true })
+            if (run.isEnabled) {
+                toolAnswer = null; answerBar.refresh()
+                val label = tool.name + ": " + inputs.joinToString(", ")
+                compute(run, toolOutput, { tool.compute(inputs, choice) }, onResult = { toolAnswer = label to it; answerBar.refresh() }, onDone = { selection.isEnabled = true })
+            }
         }
         update()
         return page(
             row(description),
-            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JScrollPane(toolOutput), "Result")).apply {
+            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JPanel(BorderLayout()).apply { add(JScrollPane(toolOutput), BorderLayout.CENTER); add(answerBar, BorderLayout.SOUTH) }, "Result")).apply {
                 resizeWeight = 0.5
                 // Start with an even split; the keypad would otherwise push the result pane narrow.
                 addComponentListener(object : java.awt.event.ComponentAdapter() {
@@ -2037,6 +2025,41 @@ internal fun pasteText(box: javax.swing.text.JTextComponent) {
     box.requestFocusInWindow()
     box.paste()
 }
+
+/** Common answer actions, wired to the main desktop only after its pages are built. */
+internal object AnswerActions {
+    var use: (String) -> Unit = {}
+    var plot: (String, Work) -> Unit = { _, _ -> }
+}
+
+internal class AnswerButtons(private val owner: () -> JFrame, private val answer: () -> Pair<String, Work>?) : JPanel() {
+    private val keys = mutableListOf<JButton>()
+    init {
+        isOpaque = false
+        layout = BoxLayout(this, BoxLayout.Y_AXIS)
+        fun key(label: String, primary: Boolean = false, run: (String, Work) -> Unit): JButton =
+            PillButton(label, primary = primary, small = true) {
+                answer()?.let { (input, work) ->
+                    try { run(input, work) } catch (_: Exception) {
+                        JOptionPane.showMessageDialog(owner(), "This answer action could not be completed.", "Answer", JOptionPane.WARNING_MESSAGE)
+                    }
+                }
+            }.apply { font = font.deriveFont(11f); keys.add(this) }
+        fun line(vararg buttons: JButton) = JPanel(FlowLayout(FlowLayout.LEADING, 4, 2)).apply {
+            isOpaque = false; buttons.forEach { add(it) }; alignmentX = 0f
+        }
+        add(line(key("✍ Copy to paper", true) { input, work -> showStepByStep(owner(), work.title, input, work) },
+            key("Use answer") { _, work -> AnswerActions.use(work.result) },
+            key("📋 Copy Answer") { _, work -> copyAnswer(work) }))
+        add(line(key("📈 Plot the Graph of this Answer") { input, work -> AnswerActions.plot(input, work) },
+            key("📋 Copy All Steps") { input, work -> copySteps(input, work) }))
+        refresh()
+    }
+    fun refresh() { val ready = answer() != null; keys.forEach { it.isEnabled = ready } }
+    override fun getMaximumSize() = Dimension(Int.MAX_VALUE, preferredSize.height)
+}
+
+internal fun answerButtons(owner: () -> JFrame, answer: () -> Pair<String, Work>?) = AnswerButtons(owner, answer)
 
 /** Consistent per-field clipboard controls, independent of the last focused input. */
 internal fun mathClipboardButtons(field: javax.swing.text.JTextComponent): JPanel =
