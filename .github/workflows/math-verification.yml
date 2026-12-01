@@ -1,0 +1,30 @@
+name: Mathematical verification (tests only)
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  math:
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Run all mathematical and regression tests
+        shell: pwsh
+        run: .\gradlew.bat --no-daemon test --rerun-tasks
+      - name: Upload independent answer reports even on test failure
+        if: always()
+        uses: actions/upload-artifact@v5
+        with:
+          name: math-verification-report
+          path: |
+            build/mathcheck/
+            build/test-results/test/
+            build/reports/tests/test/
+          if-no-files-found: warn
