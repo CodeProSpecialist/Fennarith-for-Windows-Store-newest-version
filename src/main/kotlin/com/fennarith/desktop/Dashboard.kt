@@ -485,15 +485,7 @@ internal class Dashboard(
         expr.requestFocusInWindow()
     }
 
-    private fun negateLast() {
-        val t = expr.text
-        val m = Regex("([0-9.]+)\\s*$").find(t)
-        expr.text = if (m != null) {
-            val start = m.range.first
-            if (start > 0 && t[start - 1] == '-') t.removeRange(start - 1, start) else t.substring(0, start) + "-" + t.substring(start)
-        } else "-($t)"
-        expr.requestFocusInWindow()
-    }
+    private fun negateLast() = toggleSignAtCursor(expr)
 
     private fun evaluateNow(): Double? = (tryEval(expr.text, scope(), units()) as? EvalResult.Ok)?.value
 
