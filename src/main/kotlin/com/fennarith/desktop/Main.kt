@@ -844,11 +844,9 @@ private class Desktop(private val store: StoreAccess) {
     }
 
     private fun plotAnswer(input: String?, work: Work) {
-        val p = work.plots
-        if (p != null) { showGraph(p.exprs, p.variable); return }
         val exprs = answerGraph(input, work)
         if (exprs == null) {
-            JOptionPane.showMessageDialog(frame, "This answer has no function of x to plot.", "Plot the Graph of this Answer", JOptionPane.INFORMATION_MESSAGE)
+            JOptionPane.showMessageDialog(frame, "This calculated answer cannot be represented as a function y = f(x). The original problem will not be plotted instead.", "Plot the Graph of this Answer", JOptionPane.INFORMATION_MESSAGE)
             return
         }
         showGraph(exprs)
@@ -1996,30 +1994,38 @@ internal fun installTextMenus() {
     }, java.awt.AWTEvent.MOUSE_EVENT_MASK)
 }
 
-/** A function of x worth plotting for an answer: the answer itself, or the problem it answers. */
+/** Only the calculated result may be plotted; never use the question or its plot metadata. */
+@Suppress("UNUSED_PARAMETER")
 internal fun answerGraph(input: String?, work: Work): List<String>? {
-    fun ok(text: String): String? {
-        val t = text.replace("·", "*").replace("−", "-").trim().removeSuffix("+ C").removeSuffix("+C").trim()
-        if (t.isEmpty()) return null
-        return runCatching { val v = varsOf(parse(t)); t.takeIf { v == setOf("x") } }.getOrNull()
-    }
-    fun fromEquation(text: String): String? {
-        val parts = text.split('=')
-        return when (parts.size) {
-            1 -> ok(text)
-            2 -> ok("(${parts[0]}) - (${parts[1]})")?.let { f -> if (parts[1].trim() == "0") ok(parts[0]) ?: f else f }
-            else -> null
+    val result = work.result.trim()
+    // Solutions x = a are vertical lines, not horizontal functions y = a.
+    // The current function plotter cannot represent them; do not substitute the question.
+    if (Regex("""(?i)(?:^|\bor\s+)x\s*(?:=|≈|[<>≤≥])""").containsMatchIn(result)) return null
+    if (Regex("""[<>≤≥]|\bor\b""", RegexOption.IGNORE_CASE).containsMatchIn(result)) return null
+    val parts = result.split(';').map { it.trim() }
+    if (parts.isEmpty() || parts.size > 4) return null
+    val expressions = parts.map { part ->
+        val eq = part.split('=')
+        val raw = when (eq.size) {
+            1 -> eq[0]
+            2 -> {
+                val lhs = eq[0].trim()
+                if (!Regex("""(?:y|f\([a-z]\)|d(?:²|³|\^\d+)?/d[a-z](?:²|³|\^\d+)?|∫|F\([a-z]\)|T_\d+\([a-z]\))""").matches(lhs)) return null
+                eq[1]
+            }
+            else -> return null
         }
+        // The arbitrary integration constant is set to zero for a single representative curve.
+        val t = raw.trim().replace("·", "*").replace("−", "-")
+            .replace(Regex("""\s*\+\s*C$"""), "").trim()
+        if (t.isEmpty()) return null
+        val node = runCatching { parse(t) }.getOrNull() ?: return null
+        val variables = varsOf(node)
+        if (variables.any { it != "x" }) return null
+        if (variables.isEmpty() && runCatching { evaluate(t).isFinite() }.getOrDefault(false).not()) return null
+        t
     }
-    work.plots?.takeIf { it.variable == "x" }?.let { return it.exprs }
-    val answers = work.result.substringAfterLast('=').split(" or ").mapNotNull { ok(it) }
-    if (answers.isNotEmpty()) return answers.take(4)
-    input?.let { fromEquation(it) }?.let { return listOf(it) }
-    // College problems are written in words: try each stretch of math in the prompt, longest first.
-    val stretches = Regex("""[0-9x+\-*/^().=√ ]*x[0-9x+\-*/^().=√ ]*|(?:sin|cos|tan|ln|log|exp|sqrt)\([^)]*x[^)]*\)[0-9x+\-*/^().=√ ]*""")
-        .findAll(input.orEmpty()).map { it.value.trim().trimEnd('.', ',') }.filter { it.length > 2 }.sortedByDescending { it.length }
-    for (s in stretches) fromEquation(s)?.let { return listOf(it) }
-    return null
+    return expressions
 }
 
 /** Looks like a label, but the math in it can be selected with the mouse and copied. */
