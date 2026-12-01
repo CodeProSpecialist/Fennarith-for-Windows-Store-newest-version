@@ -70,6 +70,7 @@ private class Desktop(private val store: StoreAccess) {
     private var lastPlot: Plots? = null
     private var deskCalculate: () -> Unit = {}
     private var toolsRun: JButton? = null
+    private var toolsInput: () -> javax.swing.text.JTextComponent? = { null }
     private var graphPlot: JButton? = null
     private var collegeRun: JButton? = null
 
@@ -79,6 +80,7 @@ private class Desktop(private val store: StoreAccess) {
         if (t != null && t.isShowing && t.isEditable && t.getClientProperty("fraction") == null && SwingUtilities.isDescendingFrom(t, page) && t !== problemNo) return t
         return when (tabs.selectedIndex) {
             0 -> source
+            1 -> toolsInput()
             2 -> graphInput
             3 -> tutorScreenRef?.keyboardInput()
             6 -> dashboardRef?.keyboardInput()
@@ -557,9 +559,9 @@ private class Desktop(private val store: StoreAccess) {
                     AppState.setResult(w.result)
                 }
                 feed.entries += entry
-                source.text = ""
-                // Move on to the next problem number: 14 becomes 15, 3a stays for the student to change.
-                problemNo.text.trim().toIntOrNull()?.let { problemNo.text = (it + 1).toString() }
+                if (source.text.trim() == src) source.text = ""
+                // Do not discard a new problem or problem number typed while calculating.
+                if ("#${problemNo.text.trim()}" == number) problemNo.text.trim().toIntOrNull()?.let { problemNo.text = (it + 1).toString() }
                 saveHistory()
                 rebuildFeed()
                 SwingUtilities.invokeLater {
@@ -765,7 +767,12 @@ private class Desktop(private val store: StoreAccess) {
         }
         selection.addActionListener { update() }
         toolsRun = run
-        KeypadHub.openTool = { id, choice ->
+        toolsInput = { fields.firstOrNull() }
+        KeypadHub.openTool = toolRequest@{ id, choice ->
+            if (!run.isEnabled) {
+                java.awt.Toolkit.getDefaultToolkit().beep()
+                return@toolRequest
+            }
             val index = TOOLS.indexOfFirst { it.id == id }
             if (index >= 0) {
                 val typed = activeMathInput()?.text?.trim().orEmpty()
@@ -785,7 +792,12 @@ private class Desktop(private val store: StoreAccess) {
             if (run.isEnabled) {
                 toolAnswer = null; answerBar.refresh()
                 val label = tool.name + ": " + inputs.joinToString(", ")
-                compute(run, toolOutput, { tool.compute(inputs, choice) }, onResult = { toolAnswer = label to it; answerBar.refresh() }, onDone = { selection.isEnabled = true })
+                val original = if (tool.id in setOf("deriv2", "integral", "improper", "limit", "taylor", "explog", "inequality")) inputs.firstOrNull() ?: label else label
+                choices.isEnabled = false
+                fields.forEach { it.isEditable = false }
+                compute(run, toolOutput, { tool.compute(inputs, choice) }, onResult = { toolAnswer = original to it; answerBar.refresh() }, onDone = {
+                    selection.isEnabled = true; choices.isEnabled = true; fields.forEach { it.isEditable = true }
+                })
             }
         }
         update()
