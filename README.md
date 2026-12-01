@@ -169,3 +169,18 @@ Copy the Kotlin files in Android's `app/src/main/java/com/fennarith/solver/engin
 to `src/main/kotlin/com/fennarith/solver/engine` and run the engine regression
 suite. The Windows repository needs only the platform-independent math source
 and tests from Android.
+
+## License
+
+Copyright © 2026 David Roark.
+
+Fennarith Algebra Solver Pro for Windows is free software: you can redistribute
+it and/or modify it under the terms of the GNU General Public License as
+published by the Free Software Foundation, version 3 of the License. It is
+distributed WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See [LICENSE](LICENSE)
+for the full text.
+
+Fennarith includes the Symja math engine (matheclipse-core), also licensed
+under GPL-3.0. See [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) for all
+third-party components and their licenses.
