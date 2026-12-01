@@ -39,8 +39,9 @@ fun runAction(action: Action, src: String, angle: Angle): Work {
         Action.EVALUATE -> evaluateWork(s, angle)
         Action.SOLVE -> solveEquation(s, angle)
         Action.INEQUALITY -> inequalityWork(s)
-        Action.SIMPLIFY, Action.EXPAND -> simplifyWork(s, action)
-        Action.FACTOR -> factorWork(s)
+        Action.SIMPLIFY -> simplifyWork(s, action)
+        Action.EXPAND -> SymjaBackend.polynomial(action, s)
+        Action.FACTOR -> SymjaBackend.polynomial(action, s)
         Action.DIFFERENTIATE -> explainDerivative(s)
         Action.INTEGRATE -> explainIntegral(s)
     }
