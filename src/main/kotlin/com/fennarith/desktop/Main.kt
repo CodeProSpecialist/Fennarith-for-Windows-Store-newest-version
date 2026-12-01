@@ -1538,7 +1538,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             override fun replace(fb: FilterBypass, offset: Int, length: Int, text: String?, attrs: javax.swing.text.AttributeSet?) {
                 val clean = (text ?: "").replace("\n", "")
                 val room = 35 - (fb.document.length - length)
-                if (room > 0) fb.replace(offset, length, clean.take(room), attrs)
+                if (room >= 0) fb.replace(offset, length, clean.take(room), attrs)
             }
         }
     }
@@ -1621,7 +1621,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
 
         // ---- Desktop additions: the rest of a scientific calculator -------------------
         val FUNCTIONS = listOf(
-            Ins("sec", "sec()", 1), Ins("csc", "csc()", 1), Ins("cot", "cot()", 1), Ins("10ˣ", "10^()", 1), Ins("EE", "e", tone = O, tip = "× 10 to a power: 6.02EE23"),
+            Ins("sec", "sec()", 1), Ins("csc", "csc()", 1), Ins("cot", "cot()", 1), Ins("10ˣ", "10^()", 1), Ins("EE", "*10^", tone = O, tip = "Multiply by ten to a power: 6.02 × 10^23"),
             Ins("sinh⁻¹", "asinh()", 1), Ins("cosh⁻¹", "acosh()", 1), Ins("tanh⁻¹", "atanh()", 1), Ins("logₐ", "log(, )", 3, tip = "log(x, base)"), Ins("ʸ√x", "root(, )", 3, tip = "root(x, n)"),
             Ins("nCr", "ncr(, )", 3, B, "combinations ncr(n, r)"), Ins("nPr", "npr(, )", 3, B, "permutations npr(n, r)"), Ins("mod", "mod(, )", 3, B, "remainder mod(a, m)"), Ins("n!", "!", tone = B), Ins("x⁻¹", "^(-1)", tone = O),
             Ins("round", "round()", 1), Ins("sign", "sign()", 1), Ins("rad→°", "*180/pi", tone = O), Ins("°→rad", "*pi/180", tone = O),
@@ -1921,16 +1921,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
 
     fun insert(text: String, back: Int) {
         val t = target() ?: return
-        val selected = t.selectedText
-        if (back > 0 && !selected.isNullOrEmpty() && text.indexOf("()") >= 0) {
-            // Wrap the selection: sqrt() around "x+1" gives sqrt(x+1).
-            val at = text.indexOf("()") + 1
-            t.replaceSelection(text.substring(0, at) + selected + text.substring(at))
-        } else {
-            t.replaceSelection(text)
-            t.caretPosition = (t.caretPosition - back).coerceAtLeast(0)
-        }
-        t.requestFocusInWindow()
+        insertKeyboardText(t, text, back)
     }
 
     fun move(delta: Int) {
@@ -1962,6 +1953,27 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         val t = target() ?: return
         toggleSignAtCursor(t)
     }
+}
+
+/** Insert templates consistently, preserving selected math and advancing to the next empty argument. */
+internal fun insertKeyboardText(field: javax.swing.text.JTextComponent, text: String, back: Int = 0) {
+    if (!field.isEditable || !field.isEnabled) return
+    val selected = field.selectedText
+    val start = field.selectionStart
+    val slot = (text.length - back).coerceIn(0, text.length)
+    if (back > 0 && !selected.isNullOrEmpty() && slot > 0 && text[slot - 1] == '(') {
+        field.replaceSelection(text.substring(0, slot) + selected + text.substring(slot))
+        val next = when {
+            text.getOrNull(slot) == ',' -> slot + 1 + if (text.getOrNull(slot + 1) == ' ') 1 else 0
+            text.substring(slot).startsWith(")/(") -> slot + 3
+            else -> text.length
+        }
+        field.caretPosition = (start + selected.length + next).coerceAtMost(field.document.length)
+    } else {
+        field.replaceSelection(text)
+        field.caretPosition = (field.caretPosition - back).coerceAtLeast(0)
+    }
+    field.requestFocusInWindow()
 }
 
 /** Toggle a literal sign at the caret without negating or replacing the surrounding expression. */
