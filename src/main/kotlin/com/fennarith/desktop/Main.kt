@@ -1749,7 +1749,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             add(panel("Trigonometry", green, TRIG + FUNCTIONS.take(8), 3))
             add(panel("Linear algebra", gold, catalog("Linear algebra"), 2))
             add(panel("Statistics & probability", rose, catalog("Data") + catalog("Discrete mathematics") + FUNCTIONS.filter { it.label in listOf("nCr", "nPr", "n!") }, 2))
-            add(panel("Scientific functions", teal, FUNCTIONS + catalog("Numbers") + catalog("Number theory"), 3))
+            add(panel("Scientific functions", teal, FUNCTIONS + TOOLS.filter { it.label == "= Value" } + catalog("Numbers") + catalog("Number theory"), 3))
             add(panel("Symbols & relations", purple, SYMBOLS, 3))
             add(panel("Constants", blue, CONSTANTS, 3))
             add(panel("Units & geometry", green, UNITS + catalog("Geometry"), 3))
