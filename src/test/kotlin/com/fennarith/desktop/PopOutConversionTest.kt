@@ -15,70 +15,93 @@ class PopOutConversionTest {
         (if (c is JButton) listOf(c) else emptyList()) +
         (if (c is Container) c.components.flatMap { buttons(it) } else emptyList())
 
-    private fun withPad(body: (JTextArea, (String) -> Unit) -> Unit) {
+    private fun withPad(body: (JTextArea, Keypad, (String) -> Unit) -> Unit) {
         SwingUtilities.invokeAndWait {
             val oldInput = KeypadHub.activeInput
             val oldOwner = KeypadHub.owner
             val oldTarget = KeypadHub.mainTarget
+            val oldPad = KeypadHub.floatingPad
             val field = object : JTextArea() { override fun isShowing(): Boolean = true }
             try {
-                KeypadHub.owner = null           // no step-by-step window during the test
+                KeypadHub.owner = null
                 KeypadHub.activeInput = { field }
-                val keys = buttons(Keypad(floating = true))
+                val pad = Keypad(floating = true)
+                KeypadHub.floatingPad = pad
+                val keys = buttons(pad)
                 val press: (String) -> Unit = { label ->
                     val b = keys.lastOrNull { it.text == label }
                     assertNotNull("Missing button: $label", b)
                     b!!.doClick(0)
                 }
-                body(field, press)
+                body(field, pad, press)
             } finally {
                 KeypadHub.activeInput = oldInput
                 KeypadHub.owner = oldOwner
                 KeypadHub.mainTarget = oldTarget
+                KeypadHub.floatingPad = oldPad
             }
         }
     }
 
-    @Test fun fractionToDecimalButton() = withPad { f, press ->
-        val cases = mapOf(
-            "3/8" to "0.375", "1/3" to "0.(3)", "5/6" to "0.8(3)", "1/7" to "0.(142857)",
-            "-1/4" to "-0.25", "1 1/2" to "1.5", "-2 3/4" to "-2.75", "10/5" to "2",
-            "22/7" to "3.(142857)", "0/9" to "0", " 7 / 8 " to "0.875", "1/12" to "0.08(3)",
-        )
-        for ((src, want) in cases) {
-            f.text = src; f.select(0, 0)
-            press("Fraction to Decimal")
-            assertEquals("whole box $src", want, f.text)
+    @Test fun panelHasAllButtons() = withPad { _, pad, press ->
+        for (b in listOf("Fraction to Decimal", "Decimal to Fraction", "Convert to decimal", "Insert", "Steps", "Clear boxes", "📋 Copy", "📥 Paste", "Close")) {
+            assertTrue("Missing $b", buttons(pad).any { it.text == b || (b == "Convert to decimal" && it.text.startsWith("Convert")) })
         }
-        // Only the selection converts.
+        press("Fraction to Decimal")
+        assertEquals(true, pad.convertMode)
+        assertTrue(pad.decimalField.isShowingInLayout())
+    }
+
+    private fun JTextArea.isShowingInLayout() = generateSequence(parent) { it.parent }.takeWhile { it !is Keypad }.all { it.isVisible }
+
+    @Test fun fractionToDecimalPanel() = withPad { f, pad, press ->
+        val cases = mapOf(
+            ("3" to "8") to "0.375", ("1" to "3") to "0.(3)", ("5" to "6") to "0.8(3)", ("1" to "7") to "0.(142857)",
+            ("-1" to "4") to "-0.25", ("1" to "-2") to "-0.5", ("-1" to "-2") to "0.5", ("1 1" to "2") to "1.5",
+            ("10" to "5") to "2", ("22" to "7") to "3.(142857)", ("0" to "9") to "0", ("1" to "12") to "0.08(3)",
+        )
+        f.text = ""; press("Fraction to Decimal")
+        for ((nd, want) in cases) {
+            pad.numeratorBox.text = nd.first; pad.denominatorBox.text = nd.second
+            pad.runConvert()
+            assertEquals("${nd.first}/${nd.second}", want, pad.decimalField.text)
+        }
+        pad.numeratorBox.text = "1"; pad.denominatorBox.text = "0"; pad.runConvert()
+        assertTrue(pad.statusText.contains("0"))
+        // Clear empties every box.
+        press("Clear boxes")
+        assertEquals("", pad.numeratorBox.text + pad.denominatorBox.text + pad.decimalField.text)
+        // A selected fraction loads into the boxes, converts, and Insert puts the decimal back over it.
         f.text = "x + 3/4 = 2"; f.select(4, 7)
         press("Fraction to Decimal")
+        assertEquals("3", pad.numeratorBox.text); assertEquals("4", pad.denominatorBox.text)
+        assertEquals("0.75", pad.decimalField.text)
+        press("Insert")
         assertEquals("x + 0.75 = 2", f.text)
     }
 
-    @Test fun decimalToFractionButton() = withPad { f, press ->
+    @Test fun decimalToFractionPanel() = withPad { f, pad, press ->
         val cases = mapOf(
-            "0.375" to "3/8", "0.(3)" to "1/3", "0.1(6)" to "1/6", "-0.25" to "-1/4",
-            "2.5" to "5/2", "0.(142857)" to "1/7", "3" to "3", "1.0" to "1",
-            "0.(9)" to "1", "-0.(3)" to "-1/3", "12.34" to "617/50", "0.08(3)" to "1/12",
+            "0.375" to ("3" to "8"), "0.(3)" to ("1" to "3"), "0.1(6)" to ("1" to "6"), "-0.25" to ("-1" to "4"),
+            ".5" to ("1" to "2"), "-.25" to ("-1" to "4"), "2.5" to ("5" to "2"), "3" to ("3" to "1"),
+            "0.(9)" to ("1" to "1"), "12.34" to ("617" to "50"), "1e-3" to ("1" to "1000"), "1,000.5" to ("2001" to "2"),
         )
+        f.text = ""; press("Decimal to Fraction")
         for ((src, want) in cases) {
-            f.text = src; f.select(0, 0)
-            press("Decimal to Fraction")
-            assertEquals("whole box $src", want, f.text)
+            pad.decimalField.text = src
+            pad.runConvert()
+            assertEquals(src, want, pad.numeratorBox.text to pad.denominatorBox.text)
         }
+        pad.decimalField.text = "apple"; pad.runConvert()
+        assertTrue(pad.statusText.startsWith("Use a decimal"))
         f.text = "y = 0.5x"; f.select(4, 7)
         press("Decimal to Fraction")
+        assertEquals("0.5", pad.decimalField.text)
+        assertEquals("1" to "2", pad.numeratorBox.text to pad.denominatorBox.text)
+        press("Insert")
         assertEquals("y = 1/2x", f.text)
-    }
-
-    @Test fun roundTrips() = withPad { f, press ->
-        for (src in listOf("3/8", "1/3", "5/6", "-7/12", "22/7", "13/99", "1/1024")) {
-            f.text = src; f.select(0, 0)
-            press("Fraction to Decimal"); press("Decimal to Fraction")
-            assertEquals("round trip $src", decimalToFraction(fractionToDecimal(src).result).result, f.text)
-            assertEquals(evaluate(src), evaluate(f.text), 1e-12)
-        }
+        press("Clear boxes")
+        assertEquals("", pad.numeratorBox.text + pad.denominatorBox.text + pad.decimalField.text)
     }
 
     @Test fun conversionToolsOnThePad() {

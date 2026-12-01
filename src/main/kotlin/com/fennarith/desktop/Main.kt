@@ -3,6 +3,7 @@ package com.fennarith.desktop
 import com.fennarith.solver.engine.*
 import com.fennarith.solver.engine.Action
 import java.awt.BorderLayout
+import java.awt.Component
 import java.awt.Color
 import java.awt.Dimension
 import java.awt.FlowLayout
@@ -1482,23 +1483,45 @@ internal object KeypadHub {
         floatingPad?.openFraction()
     }
 
-    /** Fraction to Decimal / Decimal to Fraction on the selection, or the whole box. */
+    /**
+     * Fraction to Decimal / Decimal to Fraction: pops the keyboard out if needed and
+     * expands it to show the numerator, denominator and decimal boxes. The selection
+     * (or the whole problem box) is loaded into the boxes when it fits.
+     */
     fun convert(toDecimal: Boolean) {
         rememberTarget()
-        val t = mainTarget?.takeIf { it.isShowing && it.isEditable } ?: return
-        val picked = t.selectedText?.takeIf { it.isNotBlank() }
-        val src = (picked ?: t.text).trim()
-        val title = if (toDecimal) "Fraction to Decimal" else "Decimal to Fraction"
-        if (src.isEmpty()) { JOptionPane.showMessageDialog(owner, "Type a ${if (toDecimal) "fraction like 3/8" else "decimal like 0.375"} first.", title, JOptionPane.INFORMATION_MESSAGE); return }
-        val w = try { if (toDecimal) fractionToDecimal(src) else decimalToFraction(src) } catch (e: Exception) {
-            JOptionPane.showMessageDialog(owner, e.message ?: "That can't be converted.", title, JOptionPane.INFORMATION_MESSAGE); return
+        val t = mainTarget?.takeIf { it.isShowing && it.isEditable }
+        val picked = t?.selectedText?.takeIf { it.isNotBlank() }
+        val src = (picked ?: t?.text ?: "").trim()
+        // Insert later replaces what was converted: the selection, or the whole box.
+        convertSpan = when {
+            t == null || src.isEmpty() -> null
+            picked != null -> Triple(t, t.selectionStart, t.selectionEnd)
+            else -> Triple(t, 0, t.document.length)
         }
-        // Repeating decimals retain their repeating block; do not silently truncate it.
-        val value = w.result.trim()
-        if (picked != null) t.replaceSelection(value) else t.text = value
-        t.requestFocusInWindow()
-        owner?.let { showStepByStep(it, title, src, w) }
+        convertOriginal = picked ?: t?.text
+        if (floatingPad == null) popOut()
+        floatingPad?.openConvert(toDecimal, src)
     }
+
+    /** Puts a conversion result back: over the selection if there was one, otherwise at the cursor. */
+    fun insertConverted(text: String) {
+        val span = convertSpan
+        convertSpan = null
+        if (span != null) {
+            val (t, from, to) = span
+            val still = runCatching { t.document.getText(from, to - from) }.getOrNull()
+            if (t.isShowing && t.isEditable && still != null && still == convertOriginal) {
+                t.select(from, to)
+                t.replaceSelection(text)
+                t.requestFocusInWindow()
+                return
+            }
+        }
+        insertMain(text)
+    }
+    private var convertSpan: Triple<javax.swing.text.JTextComponent, Int, Int>? = null
+    private var convertOriginal: String? = null
 
     /** Paste a Formula: every formula from the Formulas page; Use pastes it at the cursor. */
     fun pasteFormula() {
@@ -1579,7 +1602,26 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     }
     private val numerator = fractionBox()
     private val denominator = fractionBox()
+    private val decimalBox = fractionBox()
     private var lastFraction: JTextArea = numerator
+    private val fractionTitle = JLabel("Type a fraction")
+    private val decimalLabel = JLabel("Decimal")
+    private val decimalRow = mutableListOf<Component>()
+    private val status = JLabel(" ")
+    /** null: plain fraction entry; true: fraction to decimal; false: decimal to fraction. */
+    internal var convertMode: Boolean? = null
+        private set
+    private var lastWork: Work? = null
+    private var lastSource = ""
+    private val convertButton = PillButton("Convert", primary = true, small = true) { runConvert() }
+    private val stepsButton = PillButton("Steps", small = true) {
+        val w = lastWork ?: return@PillButton
+        KeypadHub.owner?.let { showStepByStep(it, if (convertMode == true) "Fraction to Decimal" else "Decimal to Fraction", lastSource, w) }
+    }
+    internal val numeratorBox get() = numerator
+    internal val denominatorBox get() = denominator
+    internal val decimalField get() = decimalBox
+    internal val statusText: String get() = status.text
     private val fraction = JPanel(GridBagLayout()).apply {
         isOpaque = false
         isVisible = false
@@ -1588,6 +1630,88 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
     /** Shows the numerator and denominator boxes at the top of the floating keyboard. */
     fun openFraction() {
         if (!floating) return
+        setMode(null)
+        expand()
+        SwingUtilities.invokeLater { numerator.requestFocusInWindow() }
+    }
+
+    /**
+     * Expands the keyboard to show the numerator, denominator and decimal boxes for a conversion.
+     * [source] is loaded into the matching boxes when it is a fraction (or a decimal).
+     */
+    fun openConvert(toDecimal: Boolean, source: String) {
+        if (!floating) return
+        setMode(toDecimal)
+        status.text = " "; lastWork = null
+        val src = source.trim()
+        val frac = Regex("^\\(?\\s*([-+−]?\\s*\\d+(?:\\s+\\d+)?)\\s*\\)?\\s*/\\s*\\(?\\s*([-+−]?\\s*\\d+)\\s*\\)?$").find(src)
+        if (toDecimal) {
+            decimalBox.text = ""
+            if (frac != null) { numerator.text = frac.groupValues[1].trim(); denominator.text = frac.groupValues[2].trim() }
+            else if (src.isNotEmpty()) { numerator.text = ""; denominator.text = "" }
+        } else {
+            numerator.text = ""; denominator.text = ""
+            if (src.isNotEmpty() && frac == null) decimalBox.text = src.take(35)
+        }
+        expand()
+        val ready = if (toDecimal) numerator.text.isNotBlank() && denominator.text.isNotBlank() else decimalBox.text.isNotBlank()
+        if (ready) runConvert()
+        SwingUtilities.invokeLater { (if (toDecimal) numerator else decimalBox).requestFocusInWindow() }
+    }
+
+    private fun setMode(mode: Boolean?) {
+        convertMode = mode
+        fractionTitle.text = when (mode) { null -> "Type a fraction"; true -> "Fraction to Decimal"; false -> "Decimal to Fraction" }
+        decimalLabel.text = if (mode == false) "Decimal" else "= Decimal"
+        decimalRow.forEach { it.isVisible = mode != null }
+        convertButton.isVisible = mode != null
+        stepsButton.isVisible = mode != null
+        convertButton.text = when (mode) { false -> "Convert to fraction"; else -> "Convert to decimal" }
+        status.isVisible = mode != null
+    }
+
+    /** Converts what is in the boxes and fills the other side. Problems show on the keyboard, not in a pop-up. */
+    internal fun runConvert() {
+        val toDecimal = convertMode ?: return
+        try {
+            if (toDecimal) {
+                val n = numerator.text.trim(); val d = denominator.text.trim()
+                if (n.isEmpty() || d.isEmpty()) { status.text = "Type a numerator and a denominator, like 3 over 8."; return }
+                lastSource = "$n/$d"
+                val w = fractionToDecimal(lastSource)
+                decimalBox.text = w.result
+                lastWork = w
+            } else {
+                val x = decimalBox.text.trim()
+                if (x.isEmpty()) { status.text = "Type a decimal like 0.375 or a repeat like 0.(3)."; return }
+                lastSource = x
+                val w = decimalToFraction(x)
+                val parts = w.result.split("/")
+                numerator.text = parts[0]
+                denominator.text = parts.getOrElse(1) { "1" }
+                lastWork = w
+            }
+            status.text = "$lastSource = ${lastWork!!.result}"
+        } catch (e: Exception) {
+            lastWork = null
+            status.text = e.message ?: "That can't be converted."
+        }
+    }
+
+    /** Empties the numerator, denominator and decimal boxes and the result line. */
+    internal fun clearBoxes() {
+        numerator.text = ""; denominator.text = ""; decimalBox.text = ""
+        status.text = " "; lastWork = null; lastSource = ""
+        SwingUtilities.invokeLater { (if (convertMode == false) decimalBox else numerator).requestFocusInWindow() }
+    }
+
+    /** What Insert and Copy use: the result of the conversion, or the typed fraction. */
+    private fun panelText(): String? = when (convertMode) {
+        true -> decimalBox.text.trim().takeIf { it.isNotEmpty() }
+        else -> fractionText()
+    }
+
+    private fun expand() {
         fraction.isVisible = true
         val window = SwingUtilities.getWindowAncestor(this) as? JDialog
         window?.let {
@@ -1596,13 +1720,13 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             it.toFront()
         }
         revalidate()
-        SwingUtilities.invokeLater { numerator.requestFocusInWindow() }
     }
 
     private fun fractionText(): String? {
         val n = numerator.text.trim(); val d = denominator.text.trim()
         if (n.isEmpty() || d.isEmpty()) return null
         fun wrap(s: String) = if (s.matches(Regex("[0-9]+(?:\\.[0-9]+)?"))) s else "($s)"
+        if (convertMode == false && d == "1") return n
         return "${wrap(n)}/${wrap(d)}"
     }
 
@@ -1769,37 +1893,55 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         // Fraction boxes: 35 characters each; they widen and heighten with the window.
         if (floating) {
             numerator.addFocusListener(object : java.awt.event.FocusAdapter() { override fun focusGained(e: java.awt.event.FocusEvent) { lastFraction = numerator } })
+            decimalBox.addFocusListener(object : java.awt.event.FocusAdapter() { override fun focusGained(e: java.awt.event.FocusEvent) { lastFraction = decimalBox } })
+            // Enter in any box converts.
+            listOf(numerator, denominator, decimalBox).forEach { box ->
+                box.getInputMap().put(KeyStroke.getKeyStroke("ENTER"), "fennarith-convert")
+                box.actionMap.put("fennarith-convert", object : AbstractAction() {
+                    override fun actionPerformed(e: java.awt.event.ActionEvent) { if (convertMode != null) runConvert() else fractionText()?.let { KeypadHub.insertMain(it) } }
+                })
+            }
             denominator.addFocusListener(object : java.awt.event.FocusAdapter() { override fun focusGained(e: java.awt.event.FocusEvent) { lastFraction = denominator } })
             fun gbc(x: Int, y: Int, wx: Double = 0.0, wy: Double = 0.0, w: Int = 1) = GridBagConstraints().apply {
                 gridx = x; gridy = y; gridwidth = w; weightx = wx; weighty = wy; insets = Insets(3, 3, 3, 3)
                 fill = if (wx > 0) GridBagConstraints.BOTH else GridBagConstraints.NONE; anchor = GridBagConstraints.WEST
             }
             fun boxed(t: JTextArea) = JScrollPane(t).apply { verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED; horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER; minimumSize = Dimension(200, 44); preferredSize = Dimension(360, 48) }
-            fraction.add(JLabel("Type a fraction").apply { font = font.deriveFont(Font.BOLD); foreground = Ink.Muted }, gbc(0, 0, w = 2))
+            fraction.add(fractionTitle.apply { font = font.deriveFont(Font.BOLD); foreground = Ink.Muted }, gbc(0, 0, w = 2))
             fraction.add(JLabel("Numerator"), gbc(0, 1))
             fraction.add(withMathClipboard(numerator, boxed(numerator)), gbc(1, 1, 1.0, 1.0))
             fraction.add(JSeparator().apply { foreground = Ink.Chalk }, GridBagConstraints().apply { gridx = 1; gridy = 2; fill = GridBagConstraints.HORIZONTAL; weightx = 1.0; insets = Insets(0, 3, 0, 3) })
             fraction.add(JLabel("Denominator"), gbc(0, 3))
             fraction.add(withMathClipboard(denominator, boxed(denominator)), gbc(1, 3, 1.0, 1.0))
+            val decimalEditor = withMathClipboard(decimalBox, boxed(decimalBox))
+            fraction.add(decimalLabel, gbc(0, 4))
+            fraction.add(decimalEditor, gbc(1, 4, 1.0, 1.0))
+            fraction.add(status.apply { foreground = Ink.Muted }, gbc(0, 5, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
+            decimalRow += listOf(decimalLabel, decimalEditor)
+            setMode(null)
             fraction.add(JPanel(java.awt.GridLayout(1, 0, 6, 0)).apply {
                 isOpaque = false
-                add(PillButton("Insert", primary = true, small = true) { fractionText()?.let { KeypadHub.insertMain(it) } })
-                add(PillButton("📋 Copy", small = true) { fractionText()?.let { copyText(it) } })
+                add(convertButton)
+                add(PillButton("Insert", primary = true, small = true) { panelText()?.let { KeypadHub.insertConverted(it) } })
+                add(stepsButton)
+                add(PillButton("Clear boxes", small = true) { clearBoxes() })
+                add(PillButton("📋 Copy", small = true) { panelText()?.let { copyText(it) } })
                 add(PillButton("📥 Paste", small = true) { lastFraction.requestFocusInWindow(); lastFraction.paste() })
                 add(PillButton("Close", small = true) {
                     fraction.isVisible = false
+                    setMode(null)
                     (SwingUtilities.getWindowAncestor(this@Keypad) as? JDialog)?.focusableWindowState = false
                     KeypadHub.activeInput()?.requestFocusInWindow()
                     this@Keypad.revalidate()
                 })
-            }, gbc(0, 4, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
+            }, gbc(0, 6, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
         }
         val extras = JPanel(java.awt.GridLayout(2, 2, 4, 3)).apply {
             isOpaque = false
             add(PillButton("½ Type a fraction", small = true) { KeypadHub.typeFraction() }.apply { toolTipText = "Type a numerator and a denominator in big boxes" })
             add(PillButton("📚 Paste a Formula", small = true) { KeypadHub.pasteFormula() }.apply { toolTipText = "Pick a formula and paste it at the cursor" })
-            add(PillButton("Fraction to Decimal", small = true) { KeypadHub.convert(true) }.apply { toolTipText = "Change the selected fraction (or the whole box) to a decimal" })
-            add(PillButton("Decimal to Fraction", small = true) { KeypadHub.convert(false) }.apply { toolTipText = "Change the selected decimal (or the whole box) to a fraction" })
+            add(PillButton("Fraction to Decimal", small = true) { KeypadHub.convert(true) }.apply { toolTipText = "Open numerator, denominator and decimal boxes and convert a fraction to a decimal" })
+            add(PillButton("Decimal to Fraction", small = true) { KeypadHub.convert(false) }.apply { toolTipText = "Open a decimal box and convert it to a fraction in numerator and denominator boxes" })
         }
         if (floating) {
             popToggle.font = popToggle.font.deriveFont(Font.BOLD, 11f)

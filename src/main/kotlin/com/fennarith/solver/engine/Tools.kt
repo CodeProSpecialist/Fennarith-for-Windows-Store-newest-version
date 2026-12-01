@@ -31,11 +31,16 @@ private fun readNum(v: String, label: String): Double {
 // Fractions and decimals
 // ---------------------------------------------------------------------------
 
-private val REPEATING = Regex("^(-?)(\\d*)\\.(\\d*)\\((\\d+)\\)$")
-private val PLAIN = Regex("^(-?)(\\d+)(?:\\.(\\d+))?$")
+private val REPEATING = Regex("^([-+]?)(\\d*)\\.(\\d*)\\((\\d+)\\)$")
+// Accepts 0.5, .5, -.25, +3, 5. and 12.
+private val PLAIN = Regex("^([-+]?)(\\d*)(?:\\.(\\d*))?$")
+private val SCIENTIFIC = Regex("^[-+]?(\\d+\\.?\\d*|\\.\\d+)[eE][-+]?\\d+$")
+private val GROUPED = Regex("^[-+]?\\d{1,3}(,\\d{3})+(\\.\\d*)?$")
 
 fun decimalToFraction(input: String): Work {
-    val s = input.trim().replace(Regex("\\s+"), "")
+    var s = input.trim().replace(Regex("\\s+"), "").replace('−', '-')
+    if (GROUPED.matches(s)) s = s.replace(",", "")
+    if (SCIENTIFIC.matches(s)) s = BigDecimal(s).toPlainString()
     REPEATING.find(s)?.let { m ->
         val sign = if (m.groupValues[1] == "-") BigInteger.valueOf(-1) else BigInteger.ONE
         val whole = m.groupValues[2].ifEmpty { "0" }.toBigInteger()
@@ -61,12 +66,13 @@ fun decimalToFraction(input: String): Work {
             result = if (rd == BigInteger.ONE) rn.toString() else "$rn/$rd",
         )
     }
-    val plain = PLAIN.find(s) ?: fail("Use a decimal like 0.25, or mark a repeat like 0.(3) or 0.1(6).")
+    val plain = PLAIN.find(s)?.takeIf { it.groupValues[2].isNotEmpty() || it.groupValues[3].isNotEmpty() }
+        ?: fail("Use a decimal like 0.25, or mark a repeat like 0.(3) or 0.1(6).")
     val sign = if (plain.groupValues[1] == "-") BigInteger.valueOf(-1) else BigInteger.ONE
     val fracDigits = plain.groupValues[3]
     if (fracDigits.isEmpty()) {
         return Work("Already whole", listOf("There is no decimal part to convert."),
-            (sign * plain.groupValues[2].toBigInteger()).toString())
+            (sign * plain.groupValues[2].ifEmpty { "0" }.toBigInteger()).toString())
     }
     val den = BigInteger.TEN.pow(fracDigits.length)
     val numerator = sign * (plain.groupValues[2].ifEmpty { "0" } + fracDigits).toBigInteger()
@@ -83,11 +89,12 @@ fun decimalToFraction(input: String): Work {
     )
 }
 
-private val MIXED = Regex("^(-?)\\s*(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$")
-private val SIMPLE = Regex("^(-?)\\s*(\\d+)\\s*/\\s*(\\d+)$")
+private val MIXED = Regex("^([-+]?)\\s*(\\d+)\\s+(\\d+)\\s*/\\s*(\\d+)$")
+// A sign may sit on the top, the bottom, or both: 1/-2, -1/-2, (-3)/(4).
+private val SIMPLE = Regex("^\\(?\\s*([-+]?)\\s*(\\d+)\\s*\\)?\\s*/\\s*\\(?\\s*([-+]?)\\s*(\\d+)\\s*\\)?$")
 
 fun fractionToDecimal(input: String): Work {
-    val s = input.trim()
+    val s = input.trim().replace('−', '-')
     val lines = mutableListOf<String>()
     var numerator: BigInteger
     var den: BigInteger
@@ -107,9 +114,10 @@ fun fractionToDecimal(input: String): Work {
             lines += "That is $numerator/$den before reducing."
         }
         simple != null -> {
-            val sign = if (simple.groupValues[1] == "-") BigInteger.valueOf(-1) else BigInteger.ONE
+            val negative = (simple.groupValues[1] == "-") != (simple.groupValues[3] == "-")
+            val sign = if (negative) BigInteger.valueOf(-1) else BigInteger.ONE
             numerator = sign * simple.groupValues[2].toBigInteger()
-            den = simple.groupValues[3].toBigInteger()
+            den = simple.groupValues[4].toBigInteger()
             if (den.signum() == 0) fail("The denominator can't be 0.")
             lines += "Divide $numerator by $den by long division."
         }
