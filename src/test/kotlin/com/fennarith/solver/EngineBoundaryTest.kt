@@ -19,10 +19,27 @@ class EngineBoundaryTest {
         for (tool in TOOLS) {
             for (choice in tool.choices.ifEmpty { listOf("") }) {
                 try {
-                    val inputs = if (tool.id == "calc2app" && choice == "Parametric length") listOf("3*t;4*t", "0", "4") else tool.fields.map { it.initial }
+                    val inputs = when {
+                        tool.id == "calc2app" && choice == "Parametric length" -> listOf("3*t;4*t", "0", "4")
+                        tool.id == "calc2app" -> listOf("2", "1", "4")
+                        else -> tool.fields.map { it.initial }
+                    }
                     val work = tool.compute(inputs, choice)
                     assertTrue(work.result.isNotBlank())
                     assertFalse(work.result.contains("NaN"))
+                    if (tool.id == "calc2app") {
+                        val expected = when (choice) {
+                            "Parametric length" -> 20.0
+                            "Arc length" -> 3.0
+                            "Volume about x-axis" -> 12 * Math.PI
+                            "Volume about y-axis" -> 30 * Math.PI
+                            "Surface area" -> 12 * Math.PI
+                            "Polar area" -> 6.0
+                            "Polar arc length" -> 6.0
+                            else -> error("Missing independent expected value: $choice")
+                        }
+                        assertEquals(expected, evaluate(work.result), 1e-7)
+                    }
                 } catch (e: Throwable) {
                     failures += "${tool.id}/$choice: ${e.message}"
                 }
