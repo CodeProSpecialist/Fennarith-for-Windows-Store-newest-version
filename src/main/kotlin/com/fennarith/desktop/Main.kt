@@ -451,8 +451,7 @@ private class Desktop(private val store: StoreAccess) {
                         isOpaque = false
                         add(JPanel(FlowLayout(FlowLayout.LEADING, 3, 0)).apply {
                             isOpaque = false
-                            add(PillButton("Copy", small = true) { source.copy() }.apply { font = font.deriveFont(11f); preferredSize = Dimension(52, 23); isFocusable = false })
-                            add(PillButton("Paste", small = true) { source.paste(); source.requestFocusInWindow() }.apply { font = font.deriveFont(11f); preferredSize = Dimension(52, 23); isFocusable = false })
+                            add(mathClipboardButtons(source))
                         }, BorderLayout.WEST)
                         add(preview.apply { font = font.deriveFont(Font.BOLD, 11f) }, BorderLayout.CENTER)
                         add(help.apply { font = font.deriveFont(11f); preferredSize = Dimension(104, 23); isFocusable = false }, BorderLayout.EAST)
@@ -676,7 +675,7 @@ private class Desktop(private val store: StoreAccess) {
             line(JPanel(BorderLayout(6, 0)).apply {
                 isOpaque = false
                 add(JLabel("My answer:"), BorderLayout.WEST)
-                add(mine, BorderLayout.CENTER)
+                add(withMathClipboard(mine), BorderLayout.CENTER)
                 add(PillButton("Check it", small = true) { check() }, BorderLayout.EAST)
                 maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
             })
@@ -760,7 +759,7 @@ private class Desktop(private val store: StoreAccess) {
                         override fun actionPerformed(event: ActionEvent) = run.doClick()
                     })
                 }
-                val component = scrollBox(input, 0)
+                val component = withMathClipboard(input, scrollBox(input, 0))
                 form.add(JLabel(field.label).apply { labelFor = input }, constraints(0, index))
                 form.add(component, constraints(1, index).apply { fill = GridBagConstraints.HORIZONTAL; weightx = 1.0 })
                 fields += input
@@ -836,11 +835,9 @@ private class Desktop(private val store: StoreAccess) {
         return page(
             JPanel(BorderLayout()).apply {
                 add(row(JLabel("Functions of x, separated by ;").apply { labelFor = graphInput },
-                    scrollBox(graphInput, 640), graphAngle), BorderLayout.NORTH)
+                    withMathClipboard(graphInput, scrollBox(graphInput, 640)), graphAngle), BorderLayout.NORTH)
                 // The graph needs the height, so the keyboard floats here instead of docking.
                 add(row(plot, zoomIn, zoomOut, reset,
-                    PillButton("📋 Copy", small = true) { copyText(graphInput) }.apply { toolTipText = "Copy the functions (or just the selected part)" },
-                    PillButton("📥 Paste", small = true) { pasteText(graphInput) }.apply { toolTipText = "Paste into the functions box" },
                     PillButton("⌨ Math Keyboard ⧉") { KeypadHub.popOut() }.apply {
                     toolTipText = "Open the math keyboard in its own window"
                 }), BorderLayout.SOUTH)
@@ -1696,10 +1693,10 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
             fun boxed(t: JTextArea) = JScrollPane(t).apply { verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_AS_NEEDED; horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER; minimumSize = Dimension(200, 44); preferredSize = Dimension(360, 48) }
             fraction.add(JLabel("Type a fraction").apply { font = font.deriveFont(Font.BOLD); foreground = Ink.Muted }, gbc(0, 0, w = 2))
             fraction.add(JLabel("Numerator"), gbc(0, 1))
-            fraction.add(boxed(numerator), gbc(1, 1, 1.0, 1.0))
+            fraction.add(withMathClipboard(numerator, boxed(numerator)), gbc(1, 1, 1.0, 1.0))
             fraction.add(JSeparator().apply { foreground = Ink.Chalk }, GridBagConstraints().apply { gridx = 1; gridy = 2; fill = GridBagConstraints.HORIZONTAL; weightx = 1.0; insets = Insets(0, 3, 0, 3) })
             fraction.add(JLabel("Denominator"), gbc(0, 3))
-            fraction.add(boxed(denominator), gbc(1, 3, 1.0, 1.0))
+            fraction.add(withMathClipboard(denominator, boxed(denominator)), gbc(1, 3, 1.0, 1.0))
             fraction.add(JPanel(java.awt.GridLayout(1, 0, 6, 0)).apply {
                 isOpaque = false
                 add(PillButton("Insert", primary = true, small = true) { fractionText()?.let { KeypadHub.insertMain(it) } })
@@ -2040,6 +2037,35 @@ internal fun pasteText(box: javax.swing.text.JTextComponent) {
     box.requestFocusInWindow()
     box.paste()
 }
+
+/** Consistent per-field clipboard controls, independent of the last focused input. */
+internal fun mathClipboardButtons(field: javax.swing.text.JTextComponent): JPanel =
+    JPanel(FlowLayout(FlowLayout.LEADING, 3, 0)).apply {
+        isOpaque = false
+        fun button(label: String, tip: String, run: () -> Unit) =
+            PillButton(label, small = true) {
+                try { run() } catch (e: Exception) {
+                    JOptionPane.showMessageDialog(field, "Clipboard unavailable. Please try again.", "Clipboard", JOptionPane.WARNING_MESSAGE)
+                }
+            }.apply {
+                font = font.deriveFont(11f)
+                preferredSize = Dimension(54, 23)
+                toolTipText = tip
+                accessibleContext.accessibleName = tip
+            }
+        add(button("Copy", "Copy selected text or the entire math field") { copyText(field) })
+        add(button("Paste", "Paste into this math field at the cursor") {
+            if (field.isEditable && field.isEnabled) pasteText(field)
+        }.apply { isEnabled = field.isEditable && field.isEnabled })
+    }
+
+internal fun withMathClipboard(field: javax.swing.text.JTextComponent, editor: JComponent = field): JPanel =
+    JPanel(BorderLayout(0, 2)).apply {
+        isOpaque = false
+        add(editor, BorderLayout.CENTER)
+        add(mathClipboardButtons(field), BorderLayout.SOUTH)
+        maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+    }
 
 /** Every step of a worked problem as plain text, ready to paste. */
 internal fun stepsText(problem: String, w: Work): String = buildString {
