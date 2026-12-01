@@ -1410,9 +1410,10 @@ internal object KeypadHub {
             defaultCloseOperation = WindowConstants.DISPOSE_ON_CLOSE
             contentPane.add(pad)
             pack()
-            setSize(maxOf(width, 520), height)
+            val bounds = owner?.graphicsConfiguration?.bounds ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+            setSize(minOf(maxOf(width, 1180), (bounds.width - 60).coerceAtLeast(400)), minOf(maxOf(height, 680), (bounds.height - 80).coerceAtLeast(300)))
             val o = owner
-            if (o != null) setLocation(o.x + o.width - width - 20, o.y + o.height - height - 20)
+            if (o != null) setLocationRelativeTo(o)
             addWindowListener(object : java.awt.event.WindowAdapter() {
                 override fun windowClosed(e: java.awt.event.WindowEvent) = dockBack()
             })
@@ -1690,12 +1691,94 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 isOpaque = false
                 add(fraction, BorderLayout.NORTH)
                 add(extras, BorderLayout.CENTER)
-                add(tabs, BorderLayout.SOUTH)
+                if (!floating) add(tabs, BorderLayout.SOUTH)
             }, BorderLayout.CENTER)
         }, BorderLayout.NORTH)
-        add(body, BorderLayout.CENTER)
+        add(if (floating) floatingWorkspace() else body, BorderLayout.CENTER)
         add(bottom, BorderLayout.SOUTH)
         if (!floating) KeypadHub.docked += this
+    }
+
+    /** Desktop-only palette: all existing pads and registered tools remain available. */
+    private fun floatingWorkspace(): JComponent {
+        val canvas = Color(16, 23, 35)
+        val face = Color(35, 46, 62)
+        val edge = Color(67, 82, 103)
+        val text = Color(235, 242, 250)
+        fun panel(title: String, color: Color, keys: List<K>, columns: Int): JPanel {
+            val grid = JPanel(java.awt.GridLayout(0, columns, 5, 5)).apply {
+                isOpaque = false
+                keys.forEach { k ->
+                    add(PhysicalKey(k.label, face, edge, text, 14f) {
+                        when (k) {
+                            is Ins -> insert(k.text, k.back)
+                            is Do -> k.run(this@Keypad)
+                        }
+                    }.apply {
+                        preferredSize = Dimension(92, 38)
+                        toolTipText = k.tip
+                        getAccessibleContext().accessibleName = k.tip
+                    })
+                }
+            }
+            return JPanel(BorderLayout(0, 6)).apply {
+                background = canvas
+                border = BorderFactory.createCompoundBorder(
+                    BorderFactory.createLineBorder(color, 1, true),
+                    BorderFactory.createEmptyBorder(7, 7, 7, 7))
+                add(JLabel(title).apply {
+                    foreground = color
+                    font = font.deriveFont(Font.BOLD, 15f)
+                    border = BorderFactory.createEmptyBorder(2, 3, 4, 3)
+                }, BorderLayout.NORTH)
+                add(grid, BorderLayout.CENTER)
+            }
+        }
+        fun catalog(group: String): List<K> = com.fennarith.solver.engine.TOOLS
+            .filter { it.group == group }.map { tool(it.name, it.id, it.blurb) }
+        val purple = Color(187, 155, 255)
+        val blue = Color(111, 185, 255)
+        val green = Color(113, 218, 158)
+        val gold = Color(243, 194, 112)
+        val teal = Color(91, 213, 210)
+        val rose = Color(248, 146, 170)
+        val groups = JPanel(java.awt.GridLayout(0, 3, 8, 8)).apply {
+            background = canvas
+            add(panel("Algebra", purple, TOOLS.filter { it.label in listOf("Solve", "Simplify", "Expand", "Factor") } + ALGEBRA + catalog("Algebra"), 3))
+            add(panel("Calculus", blue, TOOLS.filter { it.label !in listOf("Solve", "Simplify", "Expand", "Factor", "= Value") } + CALCULUS, 3))
+            add(panel("Trigonometry", green, TRIG + FUNCTIONS.take(8), 3))
+            add(panel("Linear algebra", gold, catalog("Linear algebra"), 2))
+            add(panel("Statistics & probability", rose, catalog("Data") + catalog("Discrete mathematics") + FUNCTIONS.filter { it.label in listOf("nCr", "nPr", "n!") }, 2))
+            add(panel("Scientific functions", teal, FUNCTIONS + TOOLS.filter { it.label == "= Value" } + catalog("Numbers") + catalog("Number theory"), 3))
+            add(panel("Symbols & relations", purple, SYMBOLS, 3))
+            add(panel("Constants", blue, CONSTANTS, 3))
+            add(panel("Units & geometry", green, UNITS + catalog("Geometry"), 3))
+        }
+        val digits = listOf(
+            Ins("7"), Ins("8"), Ins("9"), Ins("÷", "/"),
+            Ins("4"), Ins("5"), Ins("6"), Ins("×", "*"),
+            Ins("1"), Ins("2"), Ins("3"), Ins("−", "-"),
+            Ins("0"), Ins("."), Ins("()", "()", 1), Ins("+"),
+            Ins("x"), Ins("π", "pi"), Ins("=", "="),
+            Do("Compute", "Calculate in the active Fennarith page") { KeypadHub.calculate() },
+            Do("Ans", "Insert last answer") { k -> KeypadHub.answer?.let { k.insert(it, 0) } },
+            Do("±", "Change sign") { it.negate() },
+            Do("⌫", "Delete before cursor") { it.backspace() },
+            Do("Clear", "Clear active input") { it.clearBox() }
+        )
+        return JPanel(BorderLayout(8, 0)).apply {
+            background = canvas
+            add(JScrollPane(groups).apply {
+                border = BorderFactory.createEmptyBorder()
+                verticalScrollBar.unitIncrement = 24
+                horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_AS_NEEDED
+                preferredSize = Dimension(900, 560)
+            }, BorderLayout.CENTER)
+            add(JPanel(BorderLayout()).apply {
+                isOpaque = false
+                add(panel("Numeric keypad", blue, digits, 4), BorderLayout.NORTH)
+            }, BorderLayout.EAST)
+        }
     }
 
     private fun show(i: Int) {
