@@ -153,4 +153,20 @@ class PopOutConversionTest {
             { baseConvert("12", "10", "1") }, { baseConvert("12", "10", "37") }, { baseConvert("9", "8", "10") },
         )) assertTrue(runCatching { bad() }.isFailure)
     }
+
+    @Test fun expandedAreaStaysUntilClose() = withPad { _, pad, press ->
+        press("Fraction to Decimal")
+        assertTrue(pad.expandedOpen)
+        assertEquals(true, pad.convertMode)
+        pad.numeratorBox.text = "3"; pad.denominatorBox.text = "8"
+        pad.runConvert()
+        assertEquals("0.375", pad.decimalField.text)
+        press("Decimal to Fraction")
+        assertTrue("stays open when switching", pad.expandedOpen)
+        assertEquals(false, pad.convertMode)
+        pad.decimalField.text = "0.75"; pad.runConvert()
+        assertEquals("3", pad.numeratorBox.text); assertEquals("4", pad.denominatorBox.text)
+        press("Close")
+        assertFalse("only Close shuts it", pad.expandedOpen)
+    }
 }

@@ -1721,16 +1721,55 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
         else -> fractionText()
     }
 
+    /** How much taller the keyboard window was made to fit the boxes; given back by Close. */
+    private var grownBy = 0
+
+    /**
+     * Opens the expanded text area above the keys and makes the keyboard window taller by
+     * the area's height, so the keys keep their size. The area stays open, even when you
+     * switch between Type a fraction, Fraction to Decimal and Decimal to Fraction, until
+     * its own Close button is pressed.
+     */
     private fun expand() {
+        val wasOpen = fraction.isVisible
         fraction.isVisible = true
         val window = SwingUtilities.getWindowAncestor(this) as? JDialog
         window?.let {
-            it.focusableWindowState = true      // the fraction boxes need typing
-            it.setSize(it.width, maxOf(it.height, it.preferredSize.height))
+            it.focusableWindowState = true      // the boxes need typing
+            if (!wasOpen) {
+                fraction.doLayout()
+                val gc = it.graphicsConfiguration
+                val bounds = gc?.bounds ?: java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds
+                val insets = gc?.let { g -> java.awt.Toolkit.getDefaultToolkit().getScreenInsets(g) } ?: Insets(0, 0, 0, 0)
+                val maxHeight = bounds.height - insets.top - insets.bottom
+                val want = fraction.preferredSize.height + 6
+                val newHeight = minOf(it.height + want, maxHeight)
+                grownBy = (newHeight - it.height).coerceAtLeast(0)
+                it.setSize(it.width, newHeight)
+                // Keep the taller window on screen.
+                val bottom = bounds.y + bounds.height - insets.bottom
+                if (it.y + it.height > bottom) it.setLocation(it.x, maxOf(bounds.y + insets.top, bottom - it.height))
+            }
             it.toFront()
         }
-        revalidate()
+        revalidate(); repaint()
     }
+
+    /** The Close button inside the expanded area: hides it and shrinks the keyboard back. */
+    internal fun collapse() {
+        fraction.isVisible = false
+        setMode(null)
+        val window = SwingUtilities.getWindowAncestor(this) as? JDialog
+        window?.let {
+            if (grownBy > 0) it.setSize(it.width, it.height - grownBy)
+            it.focusableWindowState = false
+        }
+        grownBy = 0
+        KeypadHub.activeInput()?.requestFocusInWindow()
+        revalidate(); repaint()
+    }
+
+    internal val expandedOpen: Boolean get() = fraction.isVisible
 
     private fun fractionText(): String? {
         val n = numerator.text.trim(); val d = denominator.text.trim()
@@ -1944,13 +1983,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                 add(PillButton("Clear text", small = true) { clearBoxes() })
                 add(copyButton)
                 add(PillButton("📥 Paste", small = true) { lastFraction.requestFocusInWindow(); lastFraction.paste() })
-                add(PillButton("Close", small = true) {
-                    fraction.isVisible = false
-                    setMode(null)
-                    (SwingUtilities.getWindowAncestor(this@Keypad) as? JDialog)?.focusableWindowState = false
-                    KeypadHub.activeInput()?.requestFocusInWindow()
-                    this@Keypad.revalidate()
-                })
+                add(PillButton("Close", small = true) { collapse() }.apply { toolTipText = "Close the expanded text area" })
             }, gbc(0, 6, 1.0, 0.0, 2).apply { fill = GridBagConstraints.HORIZONTAL })
         }
         val extras = JPanel(java.awt.GridLayout(2, 2, 4, 3)).apply {
