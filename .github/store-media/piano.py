@@ -1,11 +1,11 @@
-"""Render a 34-second original solo jazz piano cue, with no sampled audio."""
+"""Render a 38-second original solo jazz piano cue, with no sampled audio."""
 import math
 import wave
 import sys
 import numpy as np
 
 RATE = 48000
-LENGTH = 34
+LENGTH = 38
 BEAT = 0.515
 mix = np.zeros((RATE * LENGTH, 2), dtype=np.float64)
 rng = np.random.default_rng(329)
@@ -63,14 +63,17 @@ def play(start, key, hold, level):
     mix[first:first+size, 1] += signal * math.sqrt(pan)
 
 
+bars[-1:-1] = [(38, [48,53,57,64]), (43, [47,53,57,63])]
+melodies[-1:-1] = [[(0.0,69), (1.67,72), (2.67,76)], [(0.67,74), (1.67,71), (2.67,69), (3.67,67)]]
+last_bar = len(bars) - 1
 for i, ((bass, chord), melody) in enumerate(zip(bars, melodies)):
     start = 0.11 + i * BEAT * 4
-    play(start, bass, 0.58 if i != 15 else 1.2, 0.24)
-    if i != 15:
+    play(start, bass, 0.58 if i != last_bar else 1.2, 0.24)
+    if i != last_bar:
         play(start + 2 * BEAT, bass + (7 if i % 2 == 0 else 12), 0.43, 0.14)
         play(start + 3.67 * BEAT, bars[i + 1][0] + (1 if i % 2 else -1), 0.14, 0.10)
     hits = [(0.02, 0.46), (1.67, 0.32), (2.67, 0.43)]
-    if i == 15:
+    if i == last_bar:
         hits = [(0.015, 1.25)]
     for pulse, duration in hits:
         for j, key in enumerate(chord):
@@ -78,7 +81,7 @@ for i, ((bass, chord), melody) in enumerate(zip(bars, melodies)):
     for j, (pulse, key) in enumerate(melody):
         next_pulse = melody[j + 1][0] if j + 1 < len(melody) else 4.1
         hold = max(0.12, (next_pulse - pulse) * BEAT * 0.82)
-        if i == 15 and j == len(melody) - 1:
+        if i == last_bar and j == len(melody) - 1:
             hold = 1.15
         play(start + pulse * BEAT + rng.uniform(0.0, 0.012), key, hold, 0.22 * rng.uniform(0.87, 1.13))
 

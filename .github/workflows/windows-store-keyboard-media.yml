@@ -1,0 +1,74 @@
+name: Add floating keyboard to Fennarith Store media
+on:
+  push:
+    branches: [codex/fennarith-floating-keyboard-media]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  capture:
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build the same Windows app used for the Store media
+        shell: pwsh
+        run: .\gradlew.bat --no-daemon installDist
+      - name: Capture Solve with its floating keyboard
+        shell: pwsh
+        run: |
+          javac -encoding UTF-8 -d build/media-classes .github/store-media/StoreMedia.java
+          if ($LASTEXITCODE -ne 0) { throw 'Capture helper compilation failed.' }
+          java -Xmx2g '-Djava.awt.headless=false' -cp 'build/media-classes;build/install/fennarith-windows-store/lib/*' StoreMedia capture capture keyboard
+          if ($LASTEXITCODE -ne 0) { throw 'Keyboard capture failed.' }
+      - uses: actions/upload-artifact@v5
+        with:
+          name: floating-keyboard-capture
+          path: capture/
+          if-no-files-found: error
+
+  package:
+    needs: capture
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v5
+        with:
+          name: floating-keyboard-capture
+          path: capture
+      - uses: actions/download-artifact@v5
+        with:
+          name: Fennarith-Windows-Store-Media
+          run-id: 46590500424
+          github-token: ${{ github.token }}
+          path: original
+      - name: Add a four-second keyboard scene and extend the jazz cue
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          python -m pip install numpy==2.3.5
+          python .github/store-media/piano.py piano.wav
+          mkdir -p output/screenshots
+          cp original/screenshots/*.png capture/screenshots/*.png output/screenshots/
+          ffmpeg -nostdin -loglevel error -filter_complex_threads 2 -i original/Fennarith-trailer-4K.mp4 -loop 1 -framerate 30 -t 4 -i capture/keyboard.png -i piano.wav -filter_complex '[0:v]split=2[a][b];[a]trim=end=15,setpts=PTS-STARTPTS[before];[b]trim=start=15,setpts=PTS-STARTPTS[after];[1:v]format=yuv420p,fade=t=in:d=0.2,fade=t=out:st=3.8:d=0.2[scene];[before][scene][after]concat=n=3:v=1:a=0[video]' -map '[video]' -map 2:a:0 -c:v libx264 -preset veryfast -threads 4 -crf 17 -c:a aac -b:a 256k -movflags +faststart output/Fennarith-trailer-4K-jazz-pop-out-keyboard.mp4
+          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 output/*.mp4)" = 3840x2160
+          test "$(ffprobe -v error -select_streams a:0 -show_entries stream=channels -of csv=p=0 output/*.mp4)" = 2
+          test "$(ffprobe -v error -show_entries format=duration -of csv=p=0 output/*.mp4)" = 38.000000
+          test "$(ffprobe -v error -show_entries stream=width,height -of csv=s=x:p=0 output/screenshots/08-pop-out-keyboard.png)" = 1920x1080
+          test "$(find output/screenshots -name '*.png' | wc -l)" = 8
+          ffmpeg -nostdin -loglevel error -xerror -i output/Fennarith-trailer-4K-jazz-pop-out-keyboard.mp4 -f null -
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Fennarith-4K-Trailer-and-8-Screenshots
+          path: output/
+          if-no-files-found: error

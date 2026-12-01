@@ -31,6 +31,20 @@ public class StoreMedia {
         stills = Path.of(args[1]);
         Files.createDirectories(dest.resolve("screenshots"));
         Files.createDirectories(stills);
+        if (args.length > 2 && args[2].equals("keyboard")) {
+            try {
+                openApp();
+                var keyboard = captureKeyboard();
+                write(keyboard, dest.resolve("screenshots/08-pop-out-keyboard.png"));
+                write(slide(new String[]{"Pop out the math keyboard",
+                    "Keep your expression and worked solution in view while you enter symbols."}, keyboard),
+                    stills.resolve("keyboard.png"));
+            } catch (Exception failure) {
+                failure.printStackTrace();
+                System.exit(1);
+            }
+            System.exit(0);
+        }
         write(artwork(), dest.resolve("Fennarith-super-hero-4K.png"));
         if (args.length > 2 && args[2].equals("art-only")) return;
         try {
@@ -40,7 +54,7 @@ public class StoreMedia {
             write(title(logo, false), stills.resolve("00.png"));
             for (int i = 0; i < SHOTS.length; i++) {
                 var shot = ImageIO.read(dest.resolve("screenshots").resolve(SHOTS[i] + ".png").toFile());
-                write(slide(i, shot), stills.resolve(String.format("%02d.png", i + 1)));
+                write(slide(COPY[i], shot), stills.resolve(String.format("%02d.png", i + 1)));
             }
             write(title(logo, true), stills.resolve("08.png"));
         } finally {
@@ -49,7 +63,7 @@ public class StoreMedia {
         System.exit(0);
     }
 
-    private static void captureApp() throws Exception {
+    private static void openApp() throws Exception {
         Class.forName("com.fennarith.desktop.MainKt").getMethod("main").invoke(null);
         for (int i = 0; i < 80 && window == null; i++) {
             Thread.sleep(200);
@@ -68,6 +82,10 @@ public class StoreMedia {
             tabs = find(window.getContentPane(), JTabbedPane.class);
             if (tabs == null) throw new IllegalStateException("Could not find the app navigation.");
         });
+    }
+
+    private static void captureApp() throws Exception {
+        openApp();
         String[] tabNames = {"Solve", "Graphing", "Calculator", "Math Tutor", "College Math", "Tools", "Formulas"};
         for (int i = 0; i < tabNames.length; i++) {
             final int index = i;
@@ -88,6 +106,52 @@ public class StoreMedia {
                 } catch (Exception e) { throw new RuntimeException(e); }
             });
         }
+    }
+
+    private static BufferedImage captureKeyboard() throws Exception {
+        SwingUtilities.invokeAndWait(() -> prepare("Solve"));
+        Thread.sleep(1300);
+        SwingUtilities.invokeAndWait(() -> {
+            if (!click(tabs.getSelectedComponent(), "Pop Out Math Keyboard ⧉")) {
+                throw new IllegalStateException("Solve's pop-out keyboard button was not found.");
+            }
+        });
+        Thread.sleep(650);
+        var shot = new BufferedImage(1920, 1080, BufferedImage.TYPE_INT_RGB);
+        SwingUtilities.invokeAndWait(() -> {
+            JDialog keyboard = null;
+            for (Window candidate : window.getOwnedWindows()) {
+                if (candidate instanceof JDialog dialog && dialog.isVisible() &&
+                        dialog.getTitle().equals("Fennarith Math Keyboard")) {
+                    keyboard = dialog;
+                    break;
+                }
+            }
+            if (keyboard == null) throw new IllegalStateException("The real floating keyboard did not open.");
+            var background = window.getContentPane();
+            background.setSize(1920, 1080);
+            layout(background);
+            Graphics2D g = graphics(shot);
+            background.printAll(g);
+
+            // Render the actual owned dialog over its owner at a position that leaves the solution legible.
+            var keys = keyboard.getContentPane();
+            keys.setSize(1240, 600);
+            layout(keys);
+            int x = 630, y = 407, title = 38;
+            g.setColor(new Color(13, 21, 22, 45));
+            g.fillRoundRect(x - 12, y - 8, 1264, 660, 18, 18);
+            g.setColor(new Color(28, 50, 53));
+            g.fillRoundRect(x - 1, y - 1, 1242, 641, 14, 14);
+            g.setColor(WHITE);
+            g.setFont(new Font("Segoe UI", Font.PLAIN, 17));
+            g.drawString(keyboard.getTitle(), x + 16, y + 25);
+            g.translate(x, y + title);
+            keys.printAll(g);
+            g.dispose();
+            keyboard.dispose();
+        });
+        return shot;
     }
 
     private static void prepare(String tab) {
@@ -192,7 +256,7 @@ public class StoreMedia {
         return img;
     }
 
-    private static BufferedImage slide(int i, BufferedImage shot) {
+    private static BufferedImage slide(String[] copy, BufferedImage shot) {
         var img = new BufferedImage(3840, 2160, BufferedImage.TYPE_INT_RGB);
         var g = graphics(img);
         g.setPaint(new GradientPaint(0, 0, INK, 3840, 2160, new Color(18, 77, 63)));
@@ -200,9 +264,9 @@ public class StoreMedia {
         g.setColor(MINT);
         g.fillRoundRect(148, 318, 120, 14, 12, 12);
         g.setFont(new Font("Segoe UI", Font.BOLD, 102));
-        textBlock(g, COPY[i][0], 146, 585, 910, WHITE, 122);
+        textBlock(g, copy[0], 146, 585, 910, WHITE, 122);
         g.setFont(new Font("Segoe UI", Font.PLAIN, 56));
-        textBlock(g, COPY[i][1], 152, 1190, 875, SUB, 74);
+        textBlock(g, copy[1], 152, 1190, 875, SUB, 74);
         g.setFont(new Font("Segoe UI", Font.BOLD, 44));
         g.setColor(MINT);
         g.drawString("FENNARITH FOR WINDOWS", 152, 1880);
