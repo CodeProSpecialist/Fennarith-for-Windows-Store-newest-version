@@ -233,6 +233,15 @@ internal class TutorScreen(
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         })
         card.add(stepsPanel)
+        card.add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 2)).apply {
+            isOpaque = false
+            add(clearTextButton("Clear the steps and answer") {
+                solveRequest++; lastWork = null; solvedInput = ""; verdict.text = " "
+                stepsPanel.removeAll(); stepsPanel.revalidate(); stepsPanel.repaint()
+            })
+            maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+            alignmentX = 0f
+        })
         card.add(actions)
         return card
     }

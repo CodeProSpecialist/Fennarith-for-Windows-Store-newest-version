@@ -140,11 +140,10 @@ internal class Dashboard(
     private var m: Double = 0.0
     private var ans: Double? = null
     private val memoryLabels = mutableMapOf<String, javax.swing.text.JTextComponent>()
-    private val expr = JTextArea("2x^2 - 5x - 3", 2, 18).apply {
-        font = font.deriveFont(22f); lineWrap = true; margin = Insets(6, 10, 6, 10)
-        toolTipText = "Type here or use the keypad. Press Enter or = to work it out. A, B, C, M and Ans can be used."
-    }
-    private val result = resultBox(22f)
+    /** The Equation Solver's input and answer boxes; Quick Operations and Memory work on them. */
+    private lateinit var expr: JTextArea
+    private lateinit var result: JTextArea
+    private var solverRun: () -> Unit = {}
     private var currentAnswer: Pair<String, Work>? = null
     private val resultActions = answerButtons(owner) { currentAnswer }
     /** The Equation Solver's box, for the header's Next Step button. */
@@ -152,7 +151,7 @@ internal class Dashboard(
         private set
 
     internal fun keyboardInput(): JTextArea = expr
-    internal fun keyboardCompute() = equals()
+    internal fun keyboardCompute() = solverRun()
 
     private fun scope(): Map<String, Double> = buildMap {
         memory.forEach { (k, v) -> if (v != null) put(k.lowercase(), v) }
@@ -170,7 +169,6 @@ internal class Dashboard(
             background = Ink.Desk
             border = BorderFactory.createEmptyBorder(12, 12, 12, 12)
             add(grid, BorderLayout.NORTH)
-            add(keypadCard(), BorderLayout.CENTER)
         }
         return JScrollPane(WidthTracking(page)).apply {
             verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
@@ -184,33 +182,37 @@ internal class Dashboard(
     // ---- 1. Equation Solver ---------------------------------------------------
     private fun solverCard(): DashCard {
         val (input, pane) = mathBox("2x^2 - 5x - 3 = 0", 1, 20f)
+        input.toolTipText = "Type an equation or expression. Press Enter to solve. A, B, C, M and Ans can be used."
+        expr = input
         solverText = { input.text }
         val out = resultBox(19f)
-        var solverAnswer: Pair<String, Work>? = null
-        val solverActions = answerButtons(owner) { solverAnswer }
+        result = out
+        val solverActions = resultActions
         val solve = PillButton("Solve", primary = true) {}
         var request = 0L
-        val clear = PillButton("Clear") { request++; input.text = ""; out.text = " "; solverAnswer = null; solverActions.refresh(); input.requestFocusInWindow() }
-        val steps = LinkButton("See the steps ▸") { solverAnswer?.let { (src, w) -> showStepByStep(owner(), w.title, src, w) } }
+        val clear = PillButton("Clear") { request++; input.text = ""; out.text = " "; currentAnswer = null; solverActions.refresh(); input.requestFocusInWindow() }
+        val steps = LinkButton("See the steps ▸") { currentAnswer?.let { (src, w) -> showStepByStep(owner(), w.title, src, w) } }
         steps.isEnabled = false
-        onChange(input) { request++; solverAnswer = null; solverActions.refresh(); steps.isEnabled = false; out.text = " " }
+        onChange(input) { request++; currentAnswer = null; solverActions.refresh(); steps.isEnabled = false; out.text = " " }
         val run = {
             val src = input.text.trim()
             if (src.isNotEmpty()) {
                 val action = actionsFor(src).first()
                 val ticket = ++request
-                solverAnswer = null; solverActions.refresh(); steps.isEnabled = false
+                currentAnswer = null; solverActions.refresh(); steps.isEnabled = false
                 out.text = "Working…"
                 worker({ runAction(action, src, units()) }) { w, err ->
                     if (ticket != request) return@worker
                     out.text = if (w != null) w.result.split(Regex("\\s+or\\s+")).let { parts ->
                         if (parts.size > 1) parts.mapIndexed { i, p -> p.replaceFirst("x =", "x${"₁₂₃₄₅₆₇₈₉".getOrElse(i) { ' ' }} =") }.joinToString("\n") else w.result
                     } else err
-                    solverAnswer = w?.let { src to it }; solverActions.refresh(); steps.isEnabled = w != null
+                    currentAnswer = w?.let { src to it }; solverActions.refresh(); steps.isEnabled = w != null
                     if (w != null) AppState.setResult(w.result)
+                    evaluateNow()?.let { v -> ans = v; KeypadHub.answer = v.toString() }
                 }
             }
         }
+        solverRun = run
         solve.addActionListener { run() }
         input.inputMap.put(KeyStroke.getKeyStroke("ENTER"), "solve")
         input.actionMap.put("solve", object : AbstractAction() { override fun actionPerformed(e: java.awt.event.ActionEvent) = run() })
@@ -219,6 +221,11 @@ internal class Dashboard(
             .add(JPanel(BorderLayout(8, 0)).apply { isOpaque = false; add(withMathClipboard(input, pane), BorderLayout.CENTER); add(JPanel(GridLayout(2, 1, 0, 6)).apply { isOpaque = false; add(solve); add(clear) }, BorderLayout.EAST) })
             .add(JLabel("Solution(s):"))
             .add(out)
+            .add(JPanel(FlowLayout(FlowLayout.LEADING, 0, 0)).apply {
+                isOpaque = false
+                add(clearTextButton("Clear the solution") { request++; out.text = " "; currentAnswer = null; solverActions.refresh(); steps.isEnabled = false })
+                maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
+            })
             .add(solverActions)
             .add(JPanel(BorderLayout()).apply { isOpaque = false; add(JLabel("Supports =, <, >, ≤, ≥").apply { foreground = Ink.Muted; font = font.deriveFont(font.size2D * 0.85f) }, BorderLayout.WEST); add(steps, BorderLayout.EAST) })
     }
@@ -250,9 +257,10 @@ internal class Dashboard(
             .add(JPanel(GridBagLayout()).apply {
                 isOpaque = false
                 val c = GridBagConstraints().apply { insets = Insets(3, 3, 3, 8); anchor = GridBagConstraints.WEST }
-                c.gridx = 0; c.gridy = 0; add(JLabel("Numerator"), c); c.gridx = 1; add(withMathClipboard(num), c)
-                c.gridx = 0; c.gridy = 1; add(JLabel("Denominator"), c); c.gridx = 1; add(withMathClipboard(den), c)
-                c.gridx = 2; c.gridy = 0; c.gridheight = 2; add(sign, c)
+                // Labels sit above their boxes so Copy, Paste and Clear text all fit.
+                c.gridx = 0; c.gridy = 0; add(JLabel("Numerator"), c); c.gridy = 1; add(withMathClipboard(num), c)
+                c.gridy = 2; add(JLabel("Denominator"), c); c.gridy = 3; add(withMathClipboard(den), c)
+                c.gridx = 1; c.gridy = 0; c.gridheight = 4; add(sign, c)
             })
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 8, 0)).apply { isOpaque = false; add(JLabel("Preview:")); add(preview) })
             .add(use)
@@ -286,7 +294,11 @@ internal class Dashboard(
                 maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
             }
         }
-        return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄")
+        val popOut = object : PillButton("Pop Out Math Keyboard ⧉", fill = Accent.Blue, small = true, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
+            foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
+            toolTipText = "Open the floating math keyboard"
+        }
+        return DashCard(3, "Handy Conversions", null, Accent.Green, "⇄").also { (it.getComponent(0) as JPanel).add(popOut, BorderLayout.EAST) }
             .add(converter("Decimal → Fraction", "0.75") { decimalToFraction(it) })
             .add(converter("Fraction → Decimal", "2/3") { fractionToDecimal(it) })
             .add(converter("Number → Scientific notation", "123400") {
@@ -349,7 +361,7 @@ internal class Dashboard(
             result.text = "Working…"
             worker({ runAction(a, src, units()) }) { w, err -> show(w?.result ?: err, w, src) }
         }
-        return DashCard(5, "Quick Operations", "Work on the Expression below", Accent.Purple, "⚡")
+        return DashCard(5, "Quick Operations", "Works on the Equation Solver box", Accent.Purple, "⚡")
             .add(JPanel(GridLayout(3, 2, 8, 8)).apply {
                 isOpaque = false
                 add(op("Simplify", "✔", Accent.Purple, Accent.SoftPurple, "Collect like terms") { act(Action.SIMPLIFY) })
@@ -394,7 +406,7 @@ internal class Dashboard(
                 add(JPanel(FlowLayout(FlowLayout.TRAILING, 4, 0)).apply {
                     isOpaque = false
                     add(object : PillButton("Recall", small = true, fill = Accent.Green, onClick = { memory[name]?.let { insertExpr(name) } }) {}.apply {
-                        foreground = Color.WHITE; toolTipText = "Put $name into the Expression"
+                        foreground = Color.WHITE; toolTipText = "Put $name into the Equation Solver box"
                     })
                     add(PillButton("Store", small = true) { ans?.let { memory[name] = it; refreshMemory() } }.apply { toolTipText = "Store the last result (Ans) in $name" })
                     add(PillButton("⧉", small = true) { memory[name]?.let { copyText(showNumber(it)) } }.apply { toolTipText = "Copy $name" })
@@ -414,68 +426,6 @@ internal class Dashboard(
     }
 
     private fun refreshMemory() = memory.forEach { (k, v) -> memoryLabels[k]?.text = "$k = " + (v?.let { showNumber(it) } ?: "—") }
-
-    // ---- Calculator keypad ----------------------------------------------------
-    private fun keypadCard(): JComponent {
-        fun key(label: String, face: Color = Ink.KeyDigit, ink: Color = Ink.KeyDigitInk, edge: Color = Ink.KeyShadow, run: () -> Unit) =
-            PhysicalKey(label, face, edge, ink, 20f, run).apply { preferredSize = Dimension(70, 46) }
-        fun ins(label: String, text: String = label, back: Int = 0) = key(label) { insertExpr(text, back) }
-        val op = { label: String, text: String -> key(label, Ink.KeyOperator, Ink.KeyOperatorInk) { insertExpr(text) } }
-        val memoryKeys = JPanel(GridLayout(4, 1, 6, 6)).apply {
-            isOpaque = false
-            add(key("MC", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { m = 0.0 }.apply { toolTipText = "Memory clear" })
-            add(key("MR", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { insertExpr("($m)") }.apply { toolTipText = "Memory recall" })
-            add(key("M+", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { (evaluateNow() ?: ans)?.let { m += it } }.apply { toolTipText = "Add the result to memory" })
-            add(key("M−", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { (evaluateNow() ?: ans)?.let { m -= it } }.apply { toolTipText = "Subtract the result from memory" })
-        }
-        val pad = JPanel(GridLayout(5, 5, 6, 6)).apply {
-            isOpaque = false
-            listOf(
-                key("+/−", Ink.KeyOperator, Ink.KeyOperatorInk) { negateLast() }, ins("("), ins(")"), op("%", "%"), op("÷", "/"),
-                ins("7"), ins("8"), ins("9"), op("xʸ", "^"), op("×", "*"),
-                ins("4"), ins("5"), ins("6"), ins("x"), op("−", "-"),
-                ins("1"), ins("2"), ins("3"), ins("π", "pi"), op("+", "+"),
-                ins("0"), ins("."), ins("1/x", "1/()", 1), ins("x²", "^2"), ins("√x", "sqrt()", 1),
-            ).forEach { add(it) }
-        }
-        val exprPane = JScrollPane(expr).apply {
-            verticalScrollBarPolicy = JScrollPane.VERTICAL_SCROLLBAR_ALWAYS
-            horizontalScrollBarPolicy = JScrollPane.HORIZONTAL_SCROLLBAR_NEVER
-            preferredSize = Dimension(300, 80)
-        }
-        expr.inputMap.put(KeyStroke.getKeyStroke("ENTER"), "eq")
-        expr.actionMap.put("eq", object : AbstractAction() { override fun actionPerformed(e: java.awt.event.ActionEvent) = equals() })
-        val side = JPanel().apply {
-            isOpaque = false
-            layout = BoxLayout(this, BoxLayout.Y_AXIS)
-            fun line(c: JComponent) { c.alignmentX = 0f; add(c); add(Box.createVerticalStrut(6)) }
-            line(JLabel("Expression"))
-            line(withMathClipboard(expr, exprPane))
-            line(JLabel("Result (Ans)"))
-            line(result)
-            line(resultActions)
-            line(JPanel(GridLayout(1, 3, 6, 0)).apply {
-                isOpaque = false
-                add(key("=", Accent.Orange, Color.WHITE, Color(0xB8, 0x62, 0x00)) { equals() }.apply { toolTipText = "Work it out (Enter)" })
-                add(key("C", Accent.Red, Color.WHITE, Color(0xA0, 0x30, 0x28)) { expr.text = ""; show(" ") }.apply { toolTipText = "Clear the expression" })
-                add(key("CE", Accent.Red, Color.WHITE, Color(0xA0, 0x30, 0x28)) { clearEntry() }.apply { toolTipText = "Clear the last number entered" })
-            })
-            line(JPanel(GridLayout(1, 2, 6, 0)).apply {
-                isOpaque = false
-                add(PillButton("← Backspace") { backspace() })
-                add(PillButton("🗑 Clear All") { expr.text = ""; show(" "); ans = null; KeypadHub.answer = null })
-            })
-        }
-        val popOut = object : PillButton("Pop Out Math Keyboard ⧉", fill = Accent.Blue, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
-            foreground = Color.WHITE; font = font.deriveFont(Font.BOLD)
-        }
-        val card = DashCard(null, "Calculator Keypad (Pop-out Keyboard)", null, Accent.Blue, "▦")
-        card.body.layout = BorderLayout(12, 0)
-        card.body.add(JPanel(BorderLayout(10, 0)).apply { isOpaque = false; add(memoryKeys, BorderLayout.WEST); add(pad, BorderLayout.CENTER) }, BorderLayout.CENTER)
-        card.body.add(side.apply { preferredSize = Dimension(340, side.preferredSize.height) }, BorderLayout.EAST)
-        (card.getComponent(0) as JPanel).add(popOut, BorderLayout.EAST)
-        return card
-    }
 
     private fun insertExpr(text: String, back: Int = 0) = insertKeyboardText(expr, text, back)
 

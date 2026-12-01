@@ -136,7 +136,7 @@ private class Desktop(private val store: StoreAccess) {
             add(tabs, BorderLayout.CENTER)
             add(statusBar(), BorderLayout.SOUTH)
         })
-        tabs.selectedIndex = 6
+        tabs.selectedIndex = 0 // opens on Solve
         LastInput.target = source
         KeypadHub.owner = frame
         AnswerActions.use = { text -> selectPage("Solve"); source.text = text; source.requestFocusInWindow() }
@@ -232,8 +232,8 @@ private class Desktop(private val store: StoreAccess) {
     /** The page bar: rounded buttons, the current page filled navy, like the mockup's tab row. */
     private fun navBar(): JComponent {
         val order = listOf(
-            "Calculator" to "▦", "Solve" to "✎", "Graphing" to "📈", "Tools" to "🧰", "Math Tutor" to "🎓",
-            "College Math" to "🏛", "Formulas" to "∑", "Reference" to "📖", "Settings" to "⚙",
+            "College Math" to "🏛", "Graphing" to "📈", "Solve" to "✎", "Formulas" to "∑", "Tools" to "🧰",
+            "Math Tutor" to "🎓", "Calculator" to "▦", "Reference" to "📖", "Settings" to "⚙",
         )
         val bar = JPanel(java.awt.GridLayout(1, 0, 6, 0)).apply {
             background = Ink.Desk
@@ -337,6 +337,7 @@ private class Desktop(private val store: StoreAccess) {
                 isOpaque = false
                 if (what == "solution") {
                     add(answerBar)
+                    add(clearTextButton("Clear the solution") { solution.text = ""; collegeWork = null; answerBar.refresh(); plot.isEnabled = false })
                 } else add(PillButton("📋 Copy $what", small = true) { copyText(box) }.apply { toolTipText = "Copy the $what (or just the selected part)" })
                 add(PillButton("📥 Paste into Solve", small = true) {
                     val clip = runCatching {
@@ -497,7 +498,7 @@ private class Desktop(private val store: StoreAccess) {
             background = Ink.Desk
             add(studyBar, BorderLayout.NORTH)
             add(feedScroll, BorderLayout.CENTER)
-            add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { background = Ink.Desk; add(clearAll) }, BorderLayout.SOUTH)
+            add(JPanel(FlowLayout(FlowLayout.TRAILING)).apply { background = Ink.Desk; add(clearTextButton("Clear the answer window") { clearAll.doClick() }); add(clearAll) }, BorderLayout.SOUTH)
         }
         loadHistory()
         rebuildFeed()
@@ -803,7 +804,14 @@ private class Desktop(private val store: StoreAccess) {
         update()
         return page(
             row(description),
-            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JPanel(BorderLayout()).apply { add(JScrollPane(toolOutput), BorderLayout.CENTER); add(answerBar, BorderLayout.SOUTH) }, "Result")).apply {
+            JSplitPane(JSplitPane.HORIZONTAL_SPLIT, left, titled(JPanel(BorderLayout()).apply {
+                add(JScrollPane(toolOutput), BorderLayout.CENTER)
+                add(JPanel(BorderLayout()).apply {
+                    isOpaque = false
+                    add(answerBar, BorderLayout.CENTER)
+                    add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 2)).apply { isOpaque = false; add(clearTextButton("Clear the result") { toolOutput.text = ""; toolAnswer = null; answerBar.refresh() }) }, BorderLayout.SOUTH)
+                }, BorderLayout.SOUTH)
+            }, "Result")).apply {
                 resizeWeight = 0.5
                 // Start with an even split; the keypad would otherwise push the result pane narrow.
                 addComponentListener(object : java.awt.event.ComponentAdapter() {
@@ -852,7 +860,14 @@ private class Desktop(private val store: StoreAccess) {
                     toolTipText = "Open the math keyboard in its own window"
                 }), BorderLayout.SOUTH)
             },
-            graph, JPanel(BorderLayout()).apply { add(graphStatus, BorderLayout.NORTH); add(answerBar, BorderLayout.SOUTH) },
+            graph, JPanel(BorderLayout()).apply {
+                add(graphStatus, BorderLayout.NORTH)
+                add(JPanel(BorderLayout()).apply {
+                    isOpaque = false
+                    add(answerBar, BorderLayout.CENTER)
+                    add(JPanel(FlowLayout(FlowLayout.TRAILING, 6, 2)).apply { isOpaque = false; add(clearTextButton("Clear the graph answer text") { graphStatus.text = " "; graphAnswer = null; answerBar.refresh() }) }, BorderLayout.SOUTH)
+                }, BorderLayout.SOUTH)
+            },
         )
     }
 
@@ -1125,6 +1140,9 @@ private fun compute(
 
 internal fun Window.hasUsableBounds() =
     width.isFinite() && height.isFinite() && width > 0 && height > 0
+
+/** 1/4 inch in Java's logical pixels (96 per inch; Windows display scaling is applied on top). */
+internal const val QUARTER_INCH = 24
 
 internal fun outputArea() = JTextArea().apply {
     isEditable = false
@@ -1509,7 +1527,7 @@ internal object KeypadHub {
             val insets = gc?.let { java.awt.Toolkit.getDefaultToolkit().getScreenInsets(it) } ?: Insets(0, 0, 0, 0)
             val usableWidth = bounds.width - insets.left - insets.right
             val usableHeight = bounds.height - insets.top - insets.bottom
-            setSize(minOf(1330, usableWidth.coerceAtLeast(1)), minOf(488, usableHeight.coerceAtLeast(1)))
+            setSize(minOf(1330, usableWidth.coerceAtLeast(1)), minOf(488 + 6 * QUARTER_INCH, usableHeight.coerceAtLeast(1)))
             val o = owner
             if (o != null) setLocationRelativeTo(o)
             addWindowListener(object : java.awt.event.WindowAdapter() {
@@ -1831,7 +1849,7 @@ internal class Keypad(compact: Boolean = false, private val floating: Boolean = 
                     }.apply {
                         // Half the original key height; long labels retain enough width to be readable.
                         val labelWidth = getFontMetrics(font).stringWidth(k.label) + 12
-                        preferredSize = Dimension(maxOf(46, labelWidth), 19)
+                        preferredSize = Dimension(maxOf(46, labelWidth), 19 + QUARTER_INCH)
                         minimumSize = preferredSize
                         toolTipText = k.tip
                         getAccessibleContext().accessibleName = k.tip
@@ -2250,6 +2268,18 @@ internal fun mathClipboardButtons(field: javax.swing.text.JTextComponent): JPane
         add(button("Paste", "Paste into this math field at the cursor") {
             if (field.isEditable && field.isEnabled) pasteText(field)
         }.apply { isEnabled = field.isEditable && field.isEnabled })
+        if (field.isEditable) add(clearTextButton("Clear all the text in this math field") {
+            field.text = ""; field.requestFocusInWindow()
+        })
+    }
+
+/** The same "Clear text" button for every math input and answer window. */
+internal fun clearTextButton(tip: String = "Clear this text", run: () -> Unit): JButton =
+    PillButton("Clear text", small = true) { run() }.apply {
+        font = font.deriveFont(11f)
+        preferredSize = Dimension(maxOf(78, preferredSize.width), 23)
+        toolTipText = tip
+        accessibleContext.accessibleName = tip
     }
 
 internal fun withMathClipboard(field: javax.swing.text.JTextComponent, editor: JComponent = field): JPanel =
