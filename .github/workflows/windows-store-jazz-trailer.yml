@@ -1,0 +1,40 @@
+name: Add jazz piano to Fennarith 4K trailer
+on:
+  push:
+    branches: [codex/fennarith-4k-jazz]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  trailer:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - uses: actions/download-artifact@v5
+        with:
+          name: Fennarith-Windows-Store-Media
+          run-id: 46590500424
+          github-token: ${{ github.token }}
+          path: media
+      - name: Mix the original stereo piano cue
+        run: |
+          python -m pip install numpy==2.3.5
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          python .github/store-media/piano.py piano.wav
+          mkdir output
+          ffmpeg -nostdin -loglevel error -i media/Fennarith-trailer-4K.mp4 -i piano.wav -map 0:v:0 -map 1:a:0 -c:v copy -c:a aac -b:a 256k -movflags +faststart output/Fennarith-trailer-4K-jazz-piano.mp4
+          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 output/Fennarith-trailer-4K-jazz-piano.mp4)" = 3840x2160
+          test "$(ffprobe -v error -select_streams a:0 -show_entries stream=channels -of csv=p=0 output/Fennarith-trailer-4K-jazz-piano.mp4)" = 2
+          test "$(ffmpeg -v error -i media/Fennarith-trailer-4K.mp4 -map 0:v:0 -c copy -f hash -)" = "$(ffmpeg -v error -i output/Fennarith-trailer-4K-jazz-piano.mp4 -map 0:v:0 -c copy -f hash -)"
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Fennarith-4K-Trailer-Jazz-Piano
+          path: output/Fennarith-trailer-4K-jazz-piano.mp4
+          if-no-files-found: error
