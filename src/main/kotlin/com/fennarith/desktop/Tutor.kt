@@ -209,9 +209,7 @@ internal class TutorScreen(
             isOpaque = false
             add(PillButton("✔ Verify Solution", small = true) { verify() })
             add(PillButton("📈 Show Graph", small = true) { openGraph(listOf(graphExpr())) })
-            add(PillButton("🗒 Explain Steps", small = true) { lastWork?.let { showStepByStep(owner(), "Explain steps", problem.text, it) } })
-            add(PillButton("📋 Copy Answer", small = true) { lastWork?.let { copyAnswer(it) } })
-            add(PillButton("📋 Copy All Steps", small = true) { lastWork?.let { copySteps(problem.text, it) } })
+
             add(PillButton("⬇ Save / Print", small = true) { save() })
             add(verdict)
         }
@@ -253,6 +251,7 @@ internal class TutorScreen(
             } else {
                 w.lines.forEachIndexed { i, line -> stepsPanel.add(stepCard("Step ${i + 1}", line)); stepsPanel.add(Box.createVerticalStrut(6)) }
                 stepsPanel.add(stepCard("Answer", w.result, answer = true))
+                stepsPanel.add(answerButtons(owner) { src to w })
                 AppState.setResult(w.result)
             }
             stepsPanel.revalidate(); stepsPanel.repaint()
