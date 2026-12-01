@@ -28,6 +28,7 @@ internal class TutorScreen(
     private val stepsPanel = JPanel().apply { isOpaque = false; layout = BoxLayout(this, BoxLayout.Y_AXIS) }
     /** The tutor's problem box, for the header's Next Step button. */
     fun problemText(): String = problem.text
+    internal fun keyboardInput(): JTextArea = problem
     private val problem = JTextArea("2x^3 - 5x^2 + 3x - 1 = 0", 2, 22).apply {
         font = font.deriveFont(20f); lineWrap = true; margin = Insets(6, 8, 6, 8)
     }
@@ -222,6 +223,11 @@ internal class TutorScreen(
         }))
         card.add(JPanel(FlowLayout(FlowLayout.LEADING, 6, 0)).apply {
             isOpaque = false; add(go); add(multiple)
+            add(PillButton("Pop Out Math Keyboard ⧉", small = true) {
+                LastInput.target = problem
+                problem.requestFocusInWindow()
+                KeypadHub.popOut()
+            }.apply { toolTipText = "Open the floating math keyboard for the tutor problem" })
             maximumSize = Dimension(Int.MAX_VALUE, preferredSize.height)
         })
         card.add(stepsPanel)
