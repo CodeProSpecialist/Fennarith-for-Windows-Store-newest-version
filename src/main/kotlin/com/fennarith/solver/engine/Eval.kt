@@ -97,6 +97,7 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
             need(2)
             val nn = a0; val r = args[1]
             if (!nearInt(nn) || !nearInt(r) || nn < 0 || r < 0) fail("${n.n}(n, r) needs whole numbers n ≥ 0 and r ≥ 0.")
+            if (nn >= Long.MAX_VALUE.toDouble() || r >= Long.MAX_VALUE.toDouble()) fail("Use the exact integer tools for counts this large.")
             val ni = Math.round(nn); val ri = Math.round(r)
             if (ri > ni) 0.0 else {
                 val k = if (n.n == "ncr") minOf(ri, ni - ri) else ri
@@ -113,7 +114,8 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
             need(2)
             val m = args[1]
             if (m == 0.0) fail("mod by 0 is undefined.")
-            a0 - m * Math.floor(a0 / m)
+            val remainder = a0 % m
+            if (remainder == 0.0) 0.0 else if ((remainder < 0) != (m < 0)) remainder + m else remainder
         }
         "root" -> {
             need(2)
@@ -147,7 +149,7 @@ private fun evalCall(n: Node.Call, scope: Map<String, Double>, angle: Angle): Do
         "ceil" -> { need(1); Math.ceil(a0) }
         // Round half away from zero, which is what a calculator user expects;
         // Math.rint would send 2.5 to 2.
-        "round" -> { need(1); Math.signum(a0) * Math.floor(abs(a0) + 0.5) }
+        "round" -> { need(1); if (abs(a0) >= 4503599627370496.0) a0 else Math.signum(a0) * Math.floor(abs(a0) + 0.5) }
         "sign" -> { need(1); Math.signum(a0) }
         "fact" -> {
             need(1)
