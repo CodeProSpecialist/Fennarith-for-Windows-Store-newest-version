@@ -408,7 +408,7 @@ internal class Dashboard(
         val memoryKeys = JPanel(GridLayout(4, 1, 6, 6)).apply {
             isOpaque = false
             add(key("MC", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { m = 0.0 }.apply { toolTipText = "Memory clear" })
-            add(key("MR", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { insertExpr(showNumber(m)) }.apply { toolTipText = "Memory recall" })
+            add(key("MR", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { insertExpr("($m)") }.apply { toolTipText = "Memory recall" })
             add(key("M+", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { (evaluateNow() ?: ans)?.let { m += it } }.apply { toolTipText = "Add the result to memory" })
             add(key("M−", Ink.KeyBuild, Ink.KeyBuildInk, Ink.KeyBuildEdge) { (evaluateNow() ?: ans)?.let { m -= it } }.apply { toolTipText = "Subtract the result from memory" })
         }
@@ -441,13 +441,13 @@ internal class Dashboard(
             line(JPanel(GridLayout(1, 3, 6, 0)).apply {
                 isOpaque = false
                 add(key("=", Accent.Orange, Color.WHITE, Color(0xB8, 0x62, 0x00)) { equals() }.apply { toolTipText = "Work it out (Enter)" })
-                add(key("C", Accent.Red, Color.WHITE, Color(0xA0, 0x30, 0x28)) { expr.text = ""; result.text = " " }.apply { toolTipText = "Clear the expression" })
+                add(key("C", Accent.Red, Color.WHITE, Color(0xA0, 0x30, 0x28)) { expr.text = ""; show(" ") }.apply { toolTipText = "Clear the expression" })
                 add(key("CE", Accent.Red, Color.WHITE, Color(0xA0, 0x30, 0x28)) { clearEntry() }.apply { toolTipText = "Clear the last number entered" })
             })
             line(JPanel(GridLayout(1, 2, 6, 0)).apply {
                 isOpaque = false
                 add(PillButton("← Backspace") { backspace() })
-                add(PillButton("🗑 Clear All") { expr.text = ""; result.text = " "; ans = null })
+                add(PillButton("🗑 Clear All") { expr.text = ""; show(" "); ans = null; KeypadHub.answer = null })
             })
         }
         val popOut = object : PillButton("Pop Out Math Keyboard ⧉", fill = Accent.Blue, onClick = { LastInput.target = expr; expr.requestFocusInWindow(); KeypadHub.popOut() }) {}.apply {
@@ -461,17 +461,7 @@ internal class Dashboard(
         return card
     }
 
-    private fun insertExpr(text: String, back: Int = 0) {
-        val sel = expr.selectedText
-        if (back > 0 && !sel.isNullOrEmpty() && text.contains("()")) {
-            val at = text.indexOf("()") + 1
-            expr.replaceSelection(text.substring(0, at) + sel + text.substring(at))
-        } else {
-            expr.replaceSelection(text)
-            expr.caretPosition = (expr.caretPosition - back).coerceAtLeast(0)
-        }
-        expr.requestFocusInWindow()
-    }
+    private fun insertExpr(text: String, back: Int = 0) = insertKeyboardText(expr, text, back)
 
     private fun backspace() {
         val c = expr.caretPosition
