@@ -1,0 +1,37 @@
+name: Export Fennarith Store trailer at 1080p
+on:
+  push:
+    branches: [codex/fennarith-trailer-1080p]
+permissions:
+  actions: read
+  contents: read
+jobs:
+  export:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          name: Fennarith-4K-Trailer-and-8-Screenshots
+          run-id: 46593073497
+          github-token: ${{ github.token }}
+          path: source
+      - name: Export and verify the 1080p MP4
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          input=source/Fennarith-trailer-4K-jazz-pop-out-keyboard.mp4
+          output=Fennarith-Store-Trailer-1080p.mp4
+          ffmpeg -nostdin -loglevel error -i "$input" -map 0:v:0 -map 0:a:0 -vf 'scale=1920:1080:flags=lanczos,setsar=1' -c:v libx264 -pix_fmt yuv420p -preset fast -crf 17 -threads 4 -c:a copy -movflags +faststart "$output"
+          test "$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of csv=s=x:p=0 "$output")" = 1920x1080
+          test "$(ffprobe -v error -select_streams a:0 -show_entries stream=channels -of csv=p=0 "$output")" = 2
+          test "$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$output")" = 38.000000
+          test "$(ffmpeg -v error -i "$input" -map 0:a:0 -c copy -f hash -)" = "$(ffmpeg -v error -i "$output" -map 0:a:0 -c copy -f hash -)"
+          ffmpeg -nostdin -loglevel error -xerror -i "$output" -f null -
+      - uses: actions/upload-artifact@v5
+        with:
+          name: Fennarith-Store-Trailer-1080p
+          path: Fennarith-Store-Trailer-1080p.mp4
+          if-no-files-found: error
