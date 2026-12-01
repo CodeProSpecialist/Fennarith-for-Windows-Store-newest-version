@@ -190,7 +190,6 @@ internal class Dashboard(
         val solverActions = resultActions
         val solve = PillButton("Solve", primary = true) {}
         var request = 0L
-        val clear = PillButton("Clear") { request++; input.text = ""; out.text = " "; currentAnswer = null; solverActions.refresh(); input.requestFocusInWindow() }
         val steps = LinkButton("See the steps ▸") { currentAnswer?.let { (src, w) -> showStepByStep(owner(), w.title, src, w) } }
         steps.isEnabled = false
         onChange(input) { request++; currentAnswer = null; solverActions.refresh(); steps.isEnabled = false; out.text = " " }
@@ -218,7 +217,7 @@ internal class Dashboard(
         input.actionMap.put("solve", object : AbstractAction() { override fun actionPerformed(e: java.awt.event.ActionEvent) = run() })
         return DashCard(1, "Equation Solver", null, Accent.Blue, "❓")
             .add(JLabel("Enter an equation to solve:"))
-            .add(JPanel(BorderLayout(8, 0)).apply { isOpaque = false; add(withMathClipboard(input, pane), BorderLayout.CENTER); add(JPanel(GridLayout(2, 1, 0, 6)).apply { isOpaque = false; add(solve); add(clear) }, BorderLayout.EAST) })
+            .add(JPanel(BorderLayout(8, 0)).apply { isOpaque = false; add(withMathClipboard(input, pane), BorderLayout.CENTER); add(JPanel(BorderLayout()).apply { isOpaque = false; add(solve, BorderLayout.NORTH) }, BorderLayout.EAST) })
             .add(JLabel("Solution(s):"))
             .add(out)
             .add(JPanel(FlowLayout(FlowLayout.LEADING, 0, 0)).apply {
