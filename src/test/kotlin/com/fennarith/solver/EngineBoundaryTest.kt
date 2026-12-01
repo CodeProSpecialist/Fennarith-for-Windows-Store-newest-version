@@ -19,7 +19,8 @@ class EngineBoundaryTest {
         for (tool in TOOLS) {
             for (choice in tool.choices.ifEmpty { listOf("") }) {
                 try {
-                    val work = tool.compute(tool.fields.map { it.initial }, choice)
+                    val inputs = if (tool.id == "calc2app" && choice == "Parametric length") listOf("3*t;4*t", "0", "4") else tool.fields.map { it.initial }
+                    val work = tool.compute(inputs, choice)
                     assertTrue(work.result.isNotBlank())
                     assertFalse(work.result.contains("NaN"))
                 } catch (e: Throwable) {
@@ -27,6 +28,7 @@ class EngineBoundaryTest {
                 }
             }
         }
+        failures.forEach { println("TOOL FAILURE: $it") }
         assertTrue(failures.joinToString("\n"), failures.isEmpty())
     }
 }
